@@ -1,0 +1,64 @@
+# syntax=docker/dockerfile:1
+
+FROM python:3.12.10-slim-bookworm AS base
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy
+
+RUN groupadd --system --gid 1001 appgroup && \
+    useradd --system --uid 1001 --gid 1001 --create-home appuser
+
+WORKDIR /app
+
+FROM base AS dev
+
+COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /uvx /bin/
+
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    PATH="/opt/venv/bin:${PATH}"
+
+RUN mkdir -p /opt/venv && chown -R 1001:1001 /opt/venv /app
+
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=services/backend/pyproject.toml,target=pyproject.toml \
+    --mount=type=bind,source=services/backend/uv.lock,target=uv.lock \
+    uv sync --locked --no-install-project
+
+COPY --chown=1001:1001 services/backend /app
+
+USER appuser
+
+EXPOSE 8000
+
+CMD ["fastapi", "dev", "app/main.py", "--host", "0.0.0.0", "--port", "8000"]
+
+FROM base AS builder
+
+COPY --from=ghcr.io/astral-sh/uv:0.13.10 /uv /uvx /bin/
+
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv
+
+RUN --mount=type=cache,target=/root/.cache/uv \
+    --mount=type=bind,source=services/backend/pyproject.toml,target=pyproject.toml \
+    --mount=type=bind,source=services/backend/uv.lock,target=uv.lock \
+    uv sync --locked --no-install-project --no-dev
+
+COPY services/backend /app
+
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked --no-dev --no-editable
+
+FROM base AS runtime
+
+ENV PATH="/opt/venv/bin:${PATH}"
+
+COPY --from=builder --chown=1001:1001 /opt/venv /opt/venv
+COPY --from=builder --chown=1001:1001 /app /app
+
+USER appuser
+
+EXPOSE 8000
+
+CMD ["fastapi", "run", "app/main.py", "--host", "0.0.0.0", "--port", "8000"]
