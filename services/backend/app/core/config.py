@@ -2,8 +2,23 @@ import json
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import field_validator
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+_DISALLOWED_JWT_ALGORITHMS = {"none", "HS256", "HS384", "HS512"}
+
+
+def _parse_str_list(value: str | list[str]) -> list[str]:
+    if isinstance(value, str):
+        stripped = value.strip()
+        if not stripped:
+            return []
+        if stripped.startswith("["):
+            parsed = json.loads(stripped)
+            if isinstance(parsed, list):
+                return [str(item).strip() for item in parsed if str(item).strip()]
+        return [item.strip() for item in stripped.split(",") if item.strip()]
+    return [str(item).strip() for item in value if str(item).strip()]
 
 
 class Settings(BaseSettings):
@@ -21,31 +36,44 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     database_url: str = (
-        "postgresql+asyncpg://frameforge:frameforge_dev_password@localhost:5432/frameforge"
+        "postgresql+asyncpg://frameforge:frameforge_dev_password@localhost:5433/frameforge"
     )
     redis_url: str = "redis://localhost:6379/0"
     s3_endpoint_url: str = "http://localhost:9000"
     s3_bucket_name: str = "frameforge-dev"
     s3_region: str = "us-east-1"
 
+    auth_jwks_url: str = "http://127.0.0.1:3000/api/auth/jwks"
+    auth_issuer: str = "http://127.0.0.1:3000"
+    auth_audience: str = "frameforge-api"
+    auth_allowed_algorithms: Annotated[list[str], NoDecode] = ["EdDSA", "RS256", "ES256"]
+    auth_required_scopes: Annotated[list[str], NoDecode] = []
+    auth_jwks_cache_ttl_seconds: int = Field(default=300, ge=0)
+    auth_leeway_seconds: int = Field(default=10, ge=0, le=60)
+
     cors_origins: Annotated[list[str], NoDecode] = [
         "http://127.0.0.1:3000",
         "http://localhost:3000",
     ]
-    readiness_timeout_seconds: float = 2.0
+    readiness_timeout_seconds: float = Field(default=2.0, gt=0.0, le=30.0)
 
-    @field_validator("cors_origins", mode="before")
+    @field_validator("cors_origins", "auth_required_scopes", mode="before")
     @classmethod
-    def parse_cors_origins(cls, value: str | list[str]) -> list[str]:
-        """Support JSON arrays or comma-separated CORS origins in env vars."""
-        if isinstance(value, str):
-            stripped = value.strip()
-            if stripped.startswith("["):
-                parsed = json.loads(stripped)
-                if isinstance(parsed, list):
-                    return [str(origin).strip() for origin in parsed if str(origin).strip()]
-            return [origin.strip() for origin in stripped.split(",") if origin.strip()]
-        return value
+    def parse_string_list(cls, value: str | list[str]) -> list[str]:
+        """Support JSON arrays or comma-separated lists in environment variables."""
+        return _parse_str_list(value)
+
+    @field_validator("auth_allowed_algorithms", mode="before")
+    @classmethod
+    def parse_and_validate_algorithms(cls, value: str | list[str]) -> list[str]:
+        """Ensure only asymmetric JWT signature algorithms are permitted."""
+        algs = _parse_str_list(value)
+        if not algs:
+            raise ValueError("auth_allowed_algorithms must not be empty")
+        for alg in algs:
+            if alg.lower() == "none" or alg.upper() in _DISALLOWED_JWT_ALGORITHMS:
+                raise ValueError(f"Disallowed JWT algorithm: {alg}")
+        return algs
 
     @field_validator("log_level")
     @classmethod
