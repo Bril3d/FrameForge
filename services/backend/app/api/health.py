@@ -1,26 +1,15 @@
 import asyncio
-from typing import Annotated, Literal
+from typing import Literal
 
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Request, Response, status
 from pydantic import BaseModel
 
-from app.core.config import Settings, get_settings
+from app.api.dependencies import SettingsDep
 from app.infrastructure.db import check_postgres_health
 from app.infrastructure.redis import check_redis_health
 from app.infrastructure.storage import check_minio_health
 
 router = APIRouter(tags=["health"])
-
-
-def get_app_settings(request: Request) -> Settings:
-    """Resolve settings attached to the FastAPI application state."""
-    state_settings = getattr(request.app.state, "settings", None)
-    if isinstance(state_settings, Settings):
-        return state_settings
-    return get_settings()
-
-
-SettingsDep = Annotated[Settings, Depends(get_app_settings)]
 
 
 class HealthResponse(BaseModel):

@@ -9,7 +9,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
-from app.core.logging import configure_logging, request_id_ctx
+from app.core.logging import configure_logging, request_id_ctx, user_id_ctx
+from app.core.security import JWKSVerifier
 from app.infrastructure.db import create_engine, create_session_factory
 from app.infrastructure.redis import create_redis_pool
 
@@ -42,7 +43,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logger.info("Backend API shutdown complete")
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    *,
+    jwks_verifier: JWKSVerifier | None = None,
+) -> FastAPI:
     """Construct and configure the FastAPI application."""
     resolved_settings = settings or get_settings()
 
@@ -52,6 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     application.state.settings = resolved_settings
+    application.state.jwks_verifier = jwks_verifier or JWKSVerifier(resolved_settings)
 
     application.add_middleware(
         CORSMiddleware,
@@ -67,11 +73,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
         request_id = request.headers.get("X-Request-ID") or str(uuid4())
-        token = request_id_ctx.set(request_id)
+        req_token = request_id_ctx.set(request_id)
+        user_token = user_id_ctx.set(None)
         try:
             response = await call_next(request)
         finally:
-            request_id_ctx.reset(token)
+            user_id_ctx.reset(user_token)
+            request_id_ctx.reset(req_token)
         response.headers["X-Request-ID"] = request_id
         return response
 
