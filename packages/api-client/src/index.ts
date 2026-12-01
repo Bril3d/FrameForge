@@ -1,30 +1,28 @@
-/**
- * Placeholder entry point for the generated OpenAPI TypeScript client.
- *
- * Per GEMINI.md §6, OpenAPI is the backend contract and this package will hold
- * the generated TypeScript types and client from `/openapi.json` once domain
- * endpoints are introduced. Do not hand-maintain duplicate API DTOs here.
- */
+import createClient, { type ClientOptions } from "openapi-fetch";
+
+import type { components, paths } from "./schema.d.ts";
+
+export type { components, paths };
 
 export const API_PREFIX = "/api/v1" as const;
 
-export interface HealthResponse {
-  status: "ok";
-  service: string;
-  version: string;
-  environment: string;
-}
+export type ApiClient = ReturnType<typeof createClient<paths>>;
 
-export interface ReadinessDependencyStatus {
-  status: "ok" | "error";
-  detail?: string | null;
-}
+export type ProjectResponse = components["schemas"]["ProjectResponse"];
+export type ProjectListResponse = components["schemas"]["ProjectListResponse"];
+export type ProjectCreateRequest = components["schemas"]["ProjectCreate"];
+export type ProjectUpdateRequest = components["schemas"]["ProjectUpdate"];
+export type UserResponse = components["schemas"]["UserResponse"];
+export type HealthResponse = components["schemas"]["HealthResponse"];
+export type ReadinessResponse = components["schemas"]["ReadinessResponse"];
+export type ErrorResponse = components["schemas"]["ErrorResponse"];
 
-export interface ReadinessResponse {
-  status: "ready" | "degraded";
-  dependencies: {
-    postgres: ReadinessDependencyStatus;
-    redis: ReadinessDependencyStatus;
-    minio: ReadinessDependencyStatus;
-  };
+export function createFrameForgeClient(
+  baseUrl: string,
+  options?: Omit<ClientOptions, "baseUrl">,
+): ApiClient {
+  return createClient<paths>({
+    baseUrl,
+    ...options,
+  });
 }
