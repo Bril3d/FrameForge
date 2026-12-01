@@ -19,6 +19,14 @@ FrameForge AI follows a **modular monolith + asynchronous worker** architecture 
   - `minio` (`bitnamilegacy/minio:2025.7.23-debian-12-r5`) — private network, persistent `minio_data` volume.
   - `backend`, `worker`, `web` — only `web` (`127.0.0.1:3000`) and `backend` (`127.0.0.1:8000`) bind to localhost.
 
+## Phase 2 Auth, Ownership & Persistence Baseline
+
+- **Authentication (`apps/web`)**: Better Auth with PostgreSQL-backed sessions (`pg` Pool) and the `jwt()` + `nextCookies()` plugins exposing `/api/auth/jwks` and short-lived (15m) EdDSA (`Ed25519`) service JWTs. Next.js Server Components/Actions exchange the session cookie server-side via `auth.api.getToken()` and never expose auth secrets to the browser.
+- **Authorization (`services/backend`)**: `JWKSVerifier` validates signature, `alg` allowlist (`EdDSA`, `RS256`, `ES256`), `iss`, `aud`, `exp`, `sub`, and configured scopes via JWKS. Unsigned user ID headers are ignored/rejected.
+- **Core Domain Schema (`services/backend/app/infrastructure/models.py`)**: UUID-keyed UTC-timestamped tables for `users` (linked via `auth_user_id`), `projects`, `assets`, `analyses`, `generations`, `builds`, `evaluation_runs`, `jobs`, and `audit_events`, managed via Alembic migrations (`0001_enable_pgvector`, `0002_better_auth_tables`, `0003_core_domain_models`).
+- **Ownership Enforcement (`services/backend/app/application/projects.py`)**: Project CRUD queries filter by `owner_id == current_user.id` at the service/query layer and record `AuditEvent` entries in the same transaction.
+- **API Contract (`packages/api-client`)**: `export_openapi.py` writes `docs/api/openapi.json` and `pnpm api:generate` generates `packages/api-client/src/schema.d.ts` consumed by `openapi-fetch`.
+
 ## Deferred to Later Phases
 
 Domain entities/migrations, Better Auth + JWKS integration, presigned asset uploads, vision pipeline (OpenCV/PaddleOCR/detector), Gemini `DesignSpec` generation, deterministic React renderer, isolated build runner, LangGraph orchestration, internal MCP server, and evaluation benchmarks.

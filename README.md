@@ -2,7 +2,7 @@
 
 FrameForge AI reconstructs an editable, responsive React + TypeScript + Tailwind page from a user-provided UI screenshot or design reference.
 
-> **Current status**: Phase 1 (monorepo foundation and local developer environment).
+> **Current status**: Phase 2 (backend relational foundation, Better Auth + JWKS verification, project ownership CRUD, and OpenAPI TypeScript client workflow).
 
 ## Repository layout
 
@@ -28,7 +28,7 @@ FrameForge AI reconstructs an editable, responsive React + TypeScript + Tailwind
 Copy-Item .env.example .env
 ```
 
-2. Start the entire local development stack (requires Docker Desktop running):
+2. Start the entire local development stack (requires Docker Desktop running; add `-V` / `--renew-anon-volumes` after dependency updates):
 
 ```powershell
 docker compose up -d --build
@@ -55,6 +55,13 @@ docker compose down
 ```
 
 ## Local non-container development & checks (Windows PowerShell)
+
+### OpenAPI client generation
+
+```powershell
+services\backend\.venv\Scripts\python.exe services/backend/scripts/export_openapi.py
+pnpm api:generate
+```
 
 ### Frontend (`apps/web` + `packages/api-client`)
 
