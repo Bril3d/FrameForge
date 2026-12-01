@@ -25,3 +25,10 @@ def test_settings_normalizes_log_level() -> None:
 def test_settings_rejects_invalid_log_level() -> None:
     with pytest.raises(ValidationError):
         Settings(log_level="VERBOSE")
+
+
+def test_settings_rejects_disallowed_jwt_algorithms() -> None:
+    with pytest.raises(ValidationError):
+        Settings(auth_allowed_algorithms="HS256")
+    with pytest.raises(ValidationError):
+        Settings(auth_allowed_algorithms="none")
