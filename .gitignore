@@ -1,0 +1,44 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Node / pnpm / Next.js
+node_modules/
+.pnpm-store/
+apps/web/.next/
+apps/web/out/
+packages/*/dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# Python / uv / Ruff / pytest
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local runtime data & temporary artifacts
+.tmp/
+tmp/
+uploads/
+postgres-data/
+redis-data/
+minio-data/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+
+.agents/

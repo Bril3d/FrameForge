@@ -1,0 +1,38 @@
+# Version control & agent metadata
+.git/
+.github/
+.agents/
+skills-lock.json
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Node / Next.js artifacts
+**/node_modules/
+**/.next/
+**/out/
+**/dist/
+**/.pnpm-store/
+
+# Python / uv / test artifacts
+**/.venv/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.ruff_cache/
+**/.coverage
+**/htmlcov/
+
+# Docs & editor clutter
+docs/
+*.md
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
