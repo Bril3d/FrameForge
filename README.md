@@ -1,0 +1,75 @@
+# FrameForge AI
+
+FrameForge AI reconstructs an editable, responsive React + TypeScript + Tailwind page from a user-provided UI screenshot or design reference.
+
+> **Current status**: Phase 1 (monorepo foundation and local developer environment).
+
+## Repository layout
+
+- `apps/web/` — Next.js App Router dashboard skeleton (React 19, TypeScript, Tailwind CSS v4, shadcn/ui).
+- `services/backend/` — Python 3.12 FastAPI modular monolith + ARQ worker + Alembic migrations (`uv`).
+- `packages/api-client/` — Placeholder workspace package for the OpenAPI-generated TypeScript client.
+- `infra/docker/` — Multi-stage Dockerfiles for backend/worker and web.
+- `compose.yaml` — Local development stack (`postgres` with `pgvector`, `redis`, `minio`, `backend`, `worker`, `web`).
+- `docs/adr/` — Architecture Decision Records.
+
+## Prerequisites (Windows PowerShell)
+
+- **Git** (`2.40+`)
+- **Node.js** (`20.9+`, tested on `v24.13.1`) and **pnpm** (`12.x`)
+- **Python** (`3.11+`, tested on `3.12.10`) and **uv** (`0.13+`)
+- **Docker Desktop** with Compose v2/v5 (`docker compose`)
+
+## Quick start (one-command Compose stack)
+
+1. Create your local `.env` file from the template (never commit `.env`):
+
+```powershell
+Copy-Item .env.example .env
+```
+
+2. Start the entire local development stack (requires Docker Desktop running):
+
+```powershell
+docker compose up -d --build
+```
+
+3. Run database migrations (enables `pgvector`):
+
+```powershell
+docker compose exec backend alembic upgrade head
+```
+
+4. Verify endpoints:
+- Web dashboard: `http://127.0.0.1:3000`
+- Backend liveness: `http://127.0.0.1:8000/api/v1/health`
+- Backend readiness (checks PostgreSQL, Redis, and MinIO): `http://127.0.0.1:8000/api/v1/ready`
+- OpenAPI docs: `http://127.0.0.1:8000/docs`
+
+> `postgres`, `redis`, and `minio` are attached only to the private `frameforge_internal` Compose network and are not published to public interfaces.
+
+5. Stop the stack:
+
+```powershell
+docker compose down
+```
+
+## Local non-container development & checks (Windows PowerShell)
+
+### Frontend (`apps/web` + `packages/api-client`)
+
+```powershell
+pnpm install
+pnpm lint
+pnpm typecheck
+pnpm build
+```
+
+### Backend & Worker (`services/backend`)
+
+```powershell
+uv sync --project services/backend
+uv run --project services/backend --no-sync ruff format --check services/backend
+uv run --project services/backend --no-sync ruff check services/backend
+services\backend\.venv\Scripts\python.exe -m pytest services/backend -v
+```
