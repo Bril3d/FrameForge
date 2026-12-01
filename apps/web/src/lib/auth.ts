@@ -1,0 +1,63 @@
+import { betterAuth } from "better-auth";
+import { nextCookies } from "better-auth/next-js";
+import { jwt } from "better-auth/plugins";
+import { Pool } from "pg";
+
+function resolvePostgresConnectionString(): string {
+  const explicit = process.env.AUTH_DATABASE_URL?.trim();
+  if (explicit) {
+    return explicit;
+  }
+  const fallback =
+    process.env.DATABASE_URL?.trim() ??
+    "postgresql://frameforge:frameforge_dev_password@127.0.0.1:5433/frameforge";
+  return fallback.replace("postgresql+asyncpg://", "postgresql://");
+}
+
+const authBaseUrl = process.env.BETTER_AUTH_URL ?? "http://127.0.0.1:3000";
+const jwtIssuer = process.env.AUTH_ISSUER ?? authBaseUrl;
+const jwtAudience = process.env.AUTH_AUDIENCE ?? "frameforge-api";
+
+export const auth = betterAuth({
+  appName: "FrameForge AI",
+  baseURL: authBaseUrl,
+  secret: process.env.BETTER_AUTH_SECRET,
+  trustedOrigins: Array.from(
+    new Set([
+      "http://127.0.0.1:3000",
+      "http://localhost:3000",
+      authBaseUrl,
+    ]),
+  ),
+  database: new Pool({
+    connectionString: resolvePostgresConnectionString(),
+  }),
+  emailAndPassword: {
+    enabled: true,
+  },
+  session: {
+    cookieCache: {
+      enabled: false,
+    },
+  },
+  advanced: {
+    useSecureCookies: process.env.NODE_ENV === "production",
+  },
+  plugins: [
+    jwt({
+      jwt: {
+        issuer: jwtIssuer,
+        audience: jwtAudience,
+        expirationTime: "15m",
+        definePayload: ({ user, session }) => ({
+          sub: user.id,
+          email: user.email,
+          name: user.name,
+          sid: session.id,
+          scope: "projects:read projects:write",
+        }),
+      },
+    }),
+    nextCookies(),
+  ],
+});
