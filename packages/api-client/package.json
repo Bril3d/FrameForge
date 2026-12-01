@@ -7,7 +7,7 @@
   "types": "./src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "generate": "node -e \"console.log('OpenAPI TypeScript client generation will be wired in Phase 2 once domain contracts stabilize.')\""
+    "generate": "openapi-typescript ../../docs/api/openapi.json -o ./src/schema.d.ts"
   },
   "devDependencies": {
     "openapi-typescript": "^7.13.0",
