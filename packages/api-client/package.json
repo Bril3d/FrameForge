@@ -10,6 +10,10 @@
     "generate": "node -e \"console.log('OpenAPI TypeScript client generation will be wired in Phase 2 once domain contracts stabilize.')\""
   },
   "devDependencies": {
+    "openapi-typescript": "^7.13.0",
     "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "openapi-fetch": "^0.17.0"
   }
 }
