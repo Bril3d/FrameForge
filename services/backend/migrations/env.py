@@ -7,6 +7,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from app.core.config import get_settings
+from app.infrastructure import models as _models  # noqa: F401
 from app.infrastructure.db import Base
 
 config = context.config
@@ -15,6 +16,13 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
+
+BETTER_AUTH_TABLES = frozenset({"user", "session", "account", "verification", "jwks"})
+
+
+def include_name(name: str | None, type_: str, _parent_names: object) -> bool:
+    """Exclude Better Auth-managed tables from Alembic autogenerate diffs."""
+    return not (type_ == "table" and name in BETTER_AUTH_TABLES)
 
 
 def get_database_url() -> str:
@@ -27,6 +35,7 @@ def run_migrations_offline() -> None:
     context.configure(
         url=get_database_url(),
         target_metadata=target_metadata,
+        include_name=include_name,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
@@ -37,7 +46,11 @@ def run_migrations_offline() -> None:
 
 def do_run_migrations(connection: Connection) -> None:
     """Execute migrations against a synchronous SQLAlchemy connection."""
-    context.configure(connection=connection, target_metadata=target_metadata)
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        include_name=include_name,
+    )
     with context.begin_transaction():
         context.run_migrations()
 
