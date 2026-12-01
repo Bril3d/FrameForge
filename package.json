@@ -1,0 +1,13 @@
+{
+  "name": "frameforge-ai",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@12.25.1",
+  "scripts": {
+    "dev:web": "pnpm --filter web dev",
+    "build": "pnpm --filter web build",
+    "lint": "pnpm --filter web lint",
+    "typecheck": "pnpm -r typecheck",
+    "api:generate": "pnpm --filter @frameforge/api-client generate"
+  }
+}
