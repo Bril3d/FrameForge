@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -10,6 +11,8 @@ from jwt import InvalidTokenError, PyJWK
 
 from app.core.config import Settings
 from app.core.errors import AuthenticationError
+
+logger = logging.getLogger(__name__)
 
 JwksFetcher = Callable[[], Awaitable[dict[str, Any]]]
 
@@ -136,6 +139,7 @@ class JWKSVerifier:
                 },
             )
         except InvalidTokenError as exc:
+            logger.warning("JWT decode rejected: %s", type(exc).__name__)
             raise AuthenticationError("Invalid or expired authentication token.") from exc
 
         subject = claims.get("sub")
