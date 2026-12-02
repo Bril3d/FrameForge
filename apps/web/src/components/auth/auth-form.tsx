@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -11,6 +11,8 @@ interface AuthFormProps {
   mode: "sign-in" | "sign-up";
 }
 
+const emptySubscribe = () => () => {};
+
 export function AuthForm({ mode }: AuthFormProps) {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -18,6 +20,11 @@ export function AuthForm({ mode }: AuthFormProps) {
   const [password, setPassword] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const isHydrated = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
 
   const isSignUp = mode === "sign-up";
 
@@ -48,8 +55,7 @@ export function AuthForm({ mode }: AuthFormProps) {
         }
       }
 
-      router.push("/");
-      router.refresh();
+      router.replace("/");
     } catch {
       setErrorMessage("Authentication request failed. Please try again.");
     } finally {
@@ -72,7 +78,7 @@ export function AuthForm({ mode }: AuthFormProps) {
             : "Sign in to access your FrameForge projects."}
         </p>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+        <form method="post" onSubmit={handleSubmit} className="mt-6 space-y-4">
           {isSignUp && (
             <div className="space-y-1.5">
               <label htmlFor="name" className="text-sm font-medium">
@@ -134,7 +140,11 @@ export function AuthForm({ mode }: AuthFormProps) {
             </p>
           )}
 
-          <Button type="submit" disabled={submitting} className="w-full">
+          <Button
+            type="submit"
+            disabled={!isHydrated || submitting}
+            className="w-full"
+          >
             {submitting
               ? "Please wait..."
               : isSignUp
