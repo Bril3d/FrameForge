@@ -2,13 +2,13 @@
 
 FrameForge AI reconstructs an editable, responsive React + TypeScript + Tailwind page from a user-provided UI screenshot or design reference.
 
-> **Current status**: Phase 2 (backend relational foundation, Better Auth + JWKS verification, project ownership CRUD, and OpenAPI TypeScript client workflow).
+> **Current status**: Phase 3 (FrameForge drafting dashboard, project workbench UI, raster screenshot upload/validation flow, mocked analysis job polling behind an explicit adapter boundary, and Playwright E2E verification).
 
 ## Repository layout
 
-- `apps/web/` — Next.js App Router dashboard skeleton (React 19, TypeScript, Tailwind CSS v4, shadcn/ui).
+- `apps/web/` — Next.js App Router dashboard, Better Auth UI, and project workbench (React 19, TypeScript, Tailwind CSS v4, shadcn/ui, TanStack Query, Playwright E2E).
 - `services/backend/` — Python 3.12 FastAPI modular monolith + ARQ worker + Alembic migrations (`uv`).
-- `packages/api-client/` — Placeholder workspace package for the OpenAPI-generated TypeScript client.
+- `packages/api-client/` — OpenAPI-generated TypeScript types and typed `openapi-fetch` client derived from `docs/api/openapi.json`.
 - `infra/docker/` — Multi-stage Dockerfiles for backend/worker and web.
 - `compose.yaml` — Local development stack (`postgres` with `pgvector`, `redis`, `minio`, `backend`, `worker`, `web`).
 - `docs/adr/` — Architecture Decision Records.
@@ -70,6 +70,7 @@ pnpm install
 pnpm lint
 pnpm typecheck
 pnpm build
+pnpm --filter web exec playwright test
 ```
 
 ### Backend & Worker (`services/backend`)
