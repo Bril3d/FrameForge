@@ -7,8 +7,19 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy
 
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update && apt-get install -y --no-install-recommends \
+    libgl1 \
+    libglib2.0-0 \
+    libgomp1 \
+    libsm6 \
+    libxext6 \
+    libxrender1
+
 RUN groupadd --system --gid 1001 appgroup && \
-    useradd --system --uid 1001 --gid 1001 --create-home appuser
+    useradd --system --uid 1001 --gid 1001 --create-home appuser && \
+    mkdir -p /home/appuser/.paddlex && chown -R 1001:1001 /home/appuser/.paddlex
 
 WORKDIR /app
 
