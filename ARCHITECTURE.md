@@ -49,6 +49,15 @@ FrameForge AI follows a **modular monolith + asynchronous worker** architecture 
   - Worker `cron:dispatch_outbox_cron` claims pending outbox rows via `SELECT ... FOR UPDATE SKIP LOCKED` and enqueues unique `_job_id=f"job:{job_id}"` tasks to ARQ; `run_demo_job` guards against duplicate delivery in PostgreSQL and enforces bounded retries.
 - **Dashboard Integration (`apps/web/src/app/api/...`, `apps/web/src/components/workbench/project-workbench.tsx`)**: Authenticated Next.js Route Handlers broker upload intents, completion, and live `GET /api/v1/jobs/{job_id}` polling via `@frameforge/api-client` and TanStack Query while keeping Better Auth tokens and storage keys server-side.
 
+## Phase 5 Vision Engine Baseline
+
+- **Provider-Neutral Vision Interfaces (`services/backend/app/vision/interfaces.py`)**: Defines `OCRProviderPort` and `RegionDetectorPort`, composing `normalized image -> OCR -> region/layout observations -> VisionAnalysisBundle` (`services/backend/app/vision/pipeline.py`).
+- **OpenCV & PaddleOCR Adapters (`services/backend/app/vision/cv_utils.py`, `ocr.py`, `detector.py`)**:
+  - `PaddleOCRAdapter` runs `PaddleOCR` (`PP-OCRv6_en`, `enable_mkldnn=False`) inside `asyncio.to_thread` inside the ARQ worker (`run_vision_analysis_job`), preserving normalized `0..1` coordinates, confidence, reading order, and provenance.
+  - `HeuristicGeometryDetector` extracts OpenCV Canny contours and spatial OCR clusters separately from tentative semantic UI role guesses (`semantic_interpretations`), while `CustomYOLOUIDetectorStub` explicitly refuses generic COCO weights (`docs/vision-yolo-dataset-plan.md`).
+- **Async Analysis Endpoints (`services/backend/app/api/analyses.py`, `0005_phase5_analysis_metadata`)**: `POST /api/v1/projects/{project_id}/analyses` atomically commits `Analysis`, `Job`, `OutboxEvent`, and `AuditEvent`; `GET /api/v1/analyses/{analysis_id}` and `/projects/{project_id}/analyses` enforce project ownership and record `runtime_versions` and `duration_ms`.
+- **Evaluation Harness (`evals/`, `docs/benchmark/phase5-vision-baseline.md`)**: Benchmarks `contour_only_no_ocr` vs `paddleocr_ppocrv6_cv_heuristic` on 6 self-authored MIT Chromium-rendered UI captures.
+
 ## Deferred to Later Phases
 
-Vision pipeline (PaddleOCR, custom UI detector, layout inference), Gemini `DesignSpec` generation, deterministic React renderer, isolated build runner, LangGraph orchestration, internal MCP server, and evaluation benchmarks.
+Gemini `DesignSpec` generation, deterministic React renderer, isolated build runner, LangGraph orchestration, internal MCP server, and trained custom UI YOLO detector.
