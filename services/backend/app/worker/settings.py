@@ -8,7 +8,11 @@ from app.application.outbox import dispatch_pending_outbox_events
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.infrastructure.db import create_engine, create_session_factory
-from app.worker.tasks import dispatch_outbox_cron, ping, run_demo_job
+from app.infrastructure.storage import S3ObjectStorage
+from app.vision.detector import get_region_detector
+from app.vision.ocr import get_ocr_provider
+from app.vision.pipeline import VisionPipeline
+from app.worker.tasks import dispatch_outbox_cron, ping, run_demo_job, run_vision_analysis_job
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +26,11 @@ async def startup(ctx: dict[str, Any]) -> None:
     session_factory = create_session_factory(engine)
     ctx["db_engine"] = engine
     ctx["session_factory"] = session_factory
+    ctx["storage"] = S3ObjectStorage(settings)
+    ctx["vision_pipeline"] = VisionPipeline(
+        ocr_provider=get_ocr_provider(settings),
+        region_detector=get_region_detector(settings),
+    )
 
     redis_pool = ctx.get("redis")
     if redis_pool is not None:
@@ -47,7 +56,7 @@ async def shutdown(ctx: dict[str, Any]) -> None:
 class WorkerSettings:
     """ARQ worker configuration."""
 
-    functions = [ping, run_demo_job]
+    functions = [ping, run_demo_job, run_vision_analysis_job]
     cron_jobs = [
         cron(
             dispatch_outbox_cron,

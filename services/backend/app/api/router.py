@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.api.analyses import analyses_router, project_analyses_router
 from app.api.assets import assets_router, project_assets_router
 from app.api.health import router as health_router
 from app.api.jobs import jobs_router, project_jobs_router
@@ -11,5 +12,7 @@ api_router.include_router(auth_router)
 api_router.include_router(projects_router)
 api_router.include_router(assets_router)
 api_router.include_router(project_assets_router)
+api_router.include_router(analyses_router)
+api_router.include_router(project_analyses_router)
 api_router.include_router(jobs_router)
 api_router.include_router(project_jobs_router)
