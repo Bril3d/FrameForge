@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useTransition,
@@ -13,18 +14,23 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
+  Eye,
+  EyeOff,
   FileWarning,
   ImageUp,
   Layers,
   Loader2,
   Play,
   RotateCcw,
+  ScanText,
   ShieldCheck,
   Trash2,
   UploadCloud,
 } from "lucide-react";
 
 import type {
+  AnalysisEnqueueResponse,
+  AnalysisResponse,
   AssetResponse,
   JobResponse,
   ProjectResponse,
@@ -35,13 +41,21 @@ import { updateProjectStatusAction } from "@/app/actions/projects";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
+  parseVisionObservations,
+  VISION_PIPELINE_STAGES,
+} from "@/lib/validation/analysis-schema";
+import {
   DEMO_PIPELINE_STAGES,
   validateRasterImageFile,
   type ValidatedImageMeta,
 } from "@/lib/validation/raster-image";
 
-type WorkbenchTab = "preview" | "details";
-type UploadPhase = "idle" | "issuing_intent" | "putting_object" | "verifying_asset";
+type WorkbenchTab = "preview" | "observations";
+type UploadPhase =
+  | "idle"
+  | "issuing_intent"
+  | "putting_object"
+  | "verifying_asset";
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -49,19 +63,16 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
-function getStageIndex(stage: string): number {
-  const idx = DEMO_PIPELINE_STAGES.findIndex((item) => item.key === stage);
-  return idx;
-}
-
 export function ProjectWorkbench({
   initialProject,
   initialAssets,
   initialJobs,
+  initialAnalyses,
 }: {
   initialProject: ProjectResponse;
   initialAssets: AssetResponse[];
   initialJobs: JobResponse[];
+  initialAnalyses: AnalysisResponse[];
 }) {
   const [project, setProject] = useState<ProjectResponse>(initialProject);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -72,7 +83,10 @@ export function ProjectWorkbench({
     null,
   );
   const [persistedAsset, setPersistedAsset] = useState<AssetResponse | null>(
-    () => initialAssets.find((item) => item.processing_status === "ready") ?? initialAssets[0] ?? null,
+    () =>
+      initialAssets.find((item) => item.processing_status === "ready") ??
+      initialAssets[0] ??
+      null,
   );
 
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -87,12 +101,18 @@ export function ProjectWorkbench({
   const [initialJobSnapshot, setInitialJobSnapshot] = useState<
     JobResponse | undefined
   >(initialJobs[0]);
+  const [activeAnalysisId, setActiveAnalysisId] = useState<string | null>(
+    initialAnalyses[0]?.id ?? null,
+  );
+  const [initialAnalysisSnapshot, setInitialAnalysisSnapshot] = useState<
+    AnalysisResponse | undefined
+  >(initialAnalyses[0]);
+
   const [jobTriggerError, setJobTriggerError] = useState<string | null>(null);
-  const [isEnqueueingJob, setIsEnqueueingJob] = useState(false);
-  const [simulateTransientFailure, setSimulateTransientFailure] =
-    useState(false);
+  const [isEnqueueing, setIsEnqueueing] = useState(false);
 
   const [activeTab, setActiveTab] = useState<WorkbenchTab>("preview");
+  const [showOverlays, setShowOverlays] = useState(true);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef<string | null>(null);
@@ -165,48 +185,95 @@ export function ProjectWorkbench({
       if (status === "completed" || status === "failed") {
         return false;
       }
-      return 350;
+      const attemptCount = query.state.dataUpdateCount ?? 0;
+      return Math.min(2500, 800 + attemptCount * 200);
     },
   });
 
-  async function enqueueDemoJob(
-    assetId: string | null,
-    forceFailures?: number,
-  ) {
+  const resolvedAnalysisId = useMemo(() => {
+    const resultId = jobQuery.data?.result_json?.analysis_id;
+    if (typeof resultId === "string" && resultId.length > 0) {
+      return resultId;
+    }
+    return activeAnalysisId;
+  }, [activeAnalysisId, jobQuery.data]);
+
+  const analysisQuery = useQuery<AnalysisResponse>({
+    queryKey: [
+      "frameforge-analysis",
+      resolvedAnalysisId,
+      jobQuery.data?.status ?? null,
+    ],
+    enabled:
+      resolvedAnalysisId !== null &&
+      (jobQuery.data === undefined ||
+        jobQuery.data.job_type !== "vision_analysis" ||
+        jobQuery.data.status === "completed" ||
+        jobQuery.data.status === "failed"),
+    initialData:
+      initialAnalysisSnapshot &&
+      initialAnalysisSnapshot.id === resolvedAnalysisId &&
+      initialAnalysisSnapshot.status === "completed"
+        ? initialAnalysisSnapshot
+        : undefined,
+    queryFn: async () => {
+      const response = await fetch(`/api/analyses/${resolvedAnalysisId}`, {
+        cache: "no-store",
+      });
+      const body = (await response.json()) as AnalysisResponse & {
+        detail?: string;
+      };
+      if (!response.ok) {
+        throw new Error(body.detail ?? "Unable to load analysis output.");
+      }
+      return body;
+    },
+  });
+
+  const parsedObservations = useMemo(
+    () => parseVisionObservations(analysisQuery.data),
+    [analysisQuery.data],
+  );
+
+  async function enqueueVisionAnalysis(assetId: string) {
     setJobTriggerError(null);
     setInitialJobSnapshot(undefined);
+    setInitialAnalysisSnapshot(undefined);
     setActiveJobId(null);
-    setIsEnqueueingJob(true);
+    setActiveAnalysisId(null);
+    setIsEnqueueing(true);
+
     try {
-      const failures = forceFailures ?? (simulateTransientFailure ? 1 : 0);
-      const idempotencyKey = `demo-${project.id}-${assetId ?? "none"}-${failures}-${Date.now()}`;
-      const response = await fetch(`/api/projects/${project.id}/jobs/demo`, {
+      const idempotencyKey = `vision-${project.id}-${assetId}-${Date.now()}`;
+      const response = await fetch(`/api/projects/${project.id}/analyses`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "Idempotency-Key": idempotencyKey,
         },
-        body: JSON.stringify({
-          assetId,
-          simulateFailures: failures,
-          stepDelayMs: 250,
-        }),
+        body: JSON.stringify({ assetId }),
       });
-      const body = (await response.json()) as JobResponse & { detail?: string };
+      const body = (await response.json()) as AnalysisEnqueueResponse & {
+        detail?: string;
+      };
       if (!response.ok) {
-        setJobTriggerError(body.detail ?? "Unable to enqueue background job.");
+        setJobTriggerError(
+          body.detail ?? "Unable to enqueue vision analysis job.",
+        );
         return;
       }
-      setInitialJobSnapshot(body);
-      setActiveJobId(body.id);
+      setInitialAnalysisSnapshot(body.analysis);
+      setActiveAnalysisId(body.analysis.id);
+      setInitialJobSnapshot(body.job);
+      setActiveJobId(body.job.id);
     } catch {
-      setJobTriggerError("Network error while creating durable job.");
+      setJobTriggerError("Network error while requesting vision analysis.");
     } finally {
-      setIsEnqueueingJob(false);
+      setIsEnqueueing(false);
     }
   }
 
-  async function handleUploadAndVerify(startJobAfter: boolean) {
+  async function handleUploadAndAnalyze() {
     if (!selectedFile || !localPreview) return;
     setUploadError(null);
     setJobTriggerError(null);
@@ -251,9 +318,7 @@ export function ProjectWorkbench({
       setUploadPhase("verifying_asset");
       const completeRes = await fetch(
         `/api/assets/${intentBody.asset_id}/complete`,
-        {
-          method: "POST",
-        },
+        { method: "POST" },
       );
       const assetBody = (await completeRes.json()) as AssetResponse & {
         detail?: string;
@@ -269,10 +334,7 @@ export function ProjectWorkbench({
       setPersistedAsset(assetBody);
       clearSelectedFile();
       setUploadPhase("idle");
-
-      if (startJobAfter) {
-        await enqueueDemoJob(assetBody.id);
-      }
+      await enqueueVisionAnalysis(assetBody.id);
     } catch {
       setUploadError(
         "Upload interrupted before completion. Check object storage availability and try again.",
@@ -296,12 +358,21 @@ export function ProjectWorkbench({
   function handleTabKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
       event.preventDefault();
-      setActiveTab((prev) => (prev === "preview" ? "details" : "preview"));
+      setActiveTab((prev) =>
+        prev === "preview" ? "observations" : "preview",
+      );
     }
   }
 
   const jobStatus = jobQuery.data;
-  const activeStageIndex = jobStatus ? getStageIndex(jobStatus.stage) : -1;
+  const stages =
+    jobStatus?.job_type === "demo_asset_pipeline"
+      ? DEMO_PIPELINE_STAGES
+      : VISION_PIPELINE_STAGES;
+  const activeStageIndex = jobStatus
+    ? stages.findIndex((item) => item.key === jobStatus.stage)
+    : -1;
+
   const previewSrc =
     localPreview?.previewUrl ?? persistedAsset?.preview_url ?? null;
   const previewAlt = localPreview
@@ -382,9 +453,9 @@ export function ProjectWorkbench({
         </p>
       ) : null}
 
-      {/* Phase 4 architecture notice */}
+      {/* Phase 5 vision baseline banner */}
       <aside
-        aria-label="Phase 4 pipeline scope"
+        aria-label="Phase 5 vision engine scope"
         className="mt-5 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-verified/30 bg-card px-4 py-3 text-xs text-foreground"
       >
         <div className="space-y-0.5">
@@ -393,26 +464,27 @@ export function ProjectWorkbench({
               className="size-4 text-verified"
               aria-hidden="true"
             />
-            Phase 4 Storage & Durable Queue Active
+            Phase 5 Vision Engine Baseline Active
           </p>
           <p className="text-muted-foreground">
-            Uploads use short-lived presigned S3/MinIO PUT URLs, server-side
-            Pillow decode &amp; EXIF stripping, SHA-256 checksums, PostgreSQL
-            transactional outbox events, and live ARQ worker job polling. OCR,
-            region detection, and Gemini code generation arrive in Phases 5–6.
+            Normalized screenshots are processed asynchronously in the ARQ
+            worker via PaddleOCR + OpenCV geometry/layout heuristics. Raw
+            observations (0..1 coordinates, text, reading order, provenance) are
+            stored separately from heuristic UI role candidates; Gemini
+            DesignSpec synthesis arrives in Phase 6.
           </p>
         </div>
         <Badge
           variant="outline"
           className="border-verified/40 bg-background text-verified"
         >
-          MinIO + ARQ live
+          PaddleOCR + OpenCV live
         </Badge>
       </aside>
 
       {/* Two-column workbench */}
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(320px,420px)_1fr] lg:items-start">
-        {/* Left rail: upload & real job queue */}
+        {/* Left rail: upload & worker stages */}
         <div className="space-y-6">
           <section
             aria-label="Screenshot intake"
@@ -470,8 +542,8 @@ export function ProjectWorkbench({
                   : "Drop screenshot or browse files"}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Direct presigned upload to MinIO with server EXIF stripping and
-                SHA-256 verification.
+                Direct presigned MinIO upload, server EXIF strip, and worker
+                OCR/layout extraction.
               </p>
               <input
                 ref={fileInputRef}
@@ -527,8 +599,8 @@ export function ProjectWorkbench({
                 <Button
                   type="button"
                   size="sm"
-                  disabled={isUploading || isEnqueueingJob}
-                  onClick={() => void handleUploadAndVerify(true)}
+                  disabled={isUploading || isEnqueueing}
+                  onClick={() => void handleUploadAndAnalyze()}
                   className="w-full gap-1.5"
                 >
                   {isUploading ? (
@@ -546,7 +618,7 @@ export function ProjectWorkbench({
                   ) : (
                     <>
                       <UploadCloud className="size-3.5" aria-hidden="true" />
-                      Upload &amp; run demo job
+                      Upload &amp; analyze screenshot
                     </>
                   )}
                 </Button>
@@ -566,7 +638,9 @@ export function ProjectWorkbench({
                         persistedAsset.normalized_byte_size ??
                           persistedAsset.byte_size,
                       )}{" "}
-                      · {persistedAsset.normalized_mime_type ?? persistedAsset.mime_type}
+                      ·{" "}
+                      {persistedAsset.normalized_mime_type ??
+                        persistedAsset.mime_type}
                     </p>
                   </div>
                   <Badge variant="outline" className="text-[10px]">
@@ -574,37 +648,25 @@ export function ProjectWorkbench({
                   </Badge>
                 </div>
 
-                <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    checked={simulateTransientFailure}
-                    onChange={(event) =>
-                      setSimulateTransientFailure(event.target.checked)
-                    }
-                    className="size-3.5 rounded border-input accent-signal"
-                  />
-                  Simulate transient failure (tests bounded ARQ retry)
-                </label>
-
                 <Button
                   type="button"
                   size="sm"
-                  disabled={isEnqueueingJob || isJobRunning}
-                  onClick={() => void enqueueDemoJob(persistedAsset.id)}
+                  disabled={isEnqueueing || isJobRunning}
+                  onClick={() => void enqueueVisionAnalysis(persistedAsset.id)}
                   className="w-full gap-1.5"
                 >
-                  {isEnqueueingJob || isJobRunning ? (
+                  {isEnqueueing || isJobRunning ? (
                     <>
                       <Loader2
                         className="size-3.5 animate-spin"
                         aria-hidden="true"
                       />
-                      Running ARQ job...
+                      Running vision analysis...
                     </>
                   ) : (
                     <>
                       <Play className="size-3.5" aria-hidden="true" />
-                      Run demo queue job
+                      Run vision analysis
                     </>
                   )}
                 </Button>
@@ -614,12 +676,12 @@ export function ProjectWorkbench({
 
           {/* Durable job progress */}
           <section
-            aria-label="Job queue lifecycle"
+            aria-label="Vision pipeline progress"
             className="rounded-lg border border-border bg-card p-5"
           >
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-card-foreground">
-                Durable job lifecycle
+                Vision worker lifecycle
               </h2>
               {jobStatus ? (
                 <Badge
@@ -642,7 +704,7 @@ export function ProjectWorkbench({
 
             <div
               role="progressbar"
-              aria-label="Background job progress"
+              aria-label="Vision analysis job progress"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={jobStatus?.progress ?? 0}
@@ -661,7 +723,7 @@ export function ProjectWorkbench({
             </div>
 
             <ol className="mt-4 space-y-2.5" aria-live="polite">
-              {DEMO_PIPELINE_STAGES.map((stage, index) => {
+              {stages.map((stage, index) => {
                 const isCompleted =
                   jobStatus?.status === "completed" ||
                   (activeStageIndex > index && jobStatus?.status !== "failed");
@@ -734,17 +796,6 @@ export function ProjectWorkbench({
               </p>
             ) : null}
 
-            {jobStatus?.status === "retrying" ? (
-              <p
-                role="status"
-                className="mt-4 rounded-md border border-signal/30 bg-accent/60 p-3 text-xs text-foreground"
-              >
-                Retry {jobStatus.retries}/{jobStatus.max_retries} scheduled (
-                <span className="font-mono">{jobStatus.error_code}</span>).
-                Worker will resume shortly.
-              </p>
-            ) : null}
-
             {jobStatus?.status === "failed" ? (
               <div
                 role="alert"
@@ -752,24 +803,24 @@ export function ProjectWorkbench({
               >
                 <p className="font-semibold">{jobStatus.error_code}</p>
                 <p>{jobStatus.error_detail}</p>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    void enqueueDemoJob(persistedAsset?.id ?? null, 0)
-                  }
-                  className="gap-1.5 bg-card text-foreground"
-                >
-                  <RotateCcw className="size-3.5" aria-hidden="true" />
-                  Retry clean job
-                </Button>
+                {persistedAsset ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void enqueueVisionAnalysis(persistedAsset.id)}
+                    className="gap-1.5 bg-card text-foreground"
+                  >
+                    <RotateCcw className="size-3.5" aria-hidden="true" />
+                    Retry analysis
+                  </Button>
+                ) : null}
               </div>
             ) : null}
           </section>
         </div>
 
-        {/* Right workspace: preview & persisted asset/job inspector */}
+        {/* Right workspace: preview overlay & structured observations */}
         <section
           aria-label="Inspection workspace"
           className="min-w-0 rounded-lg border border-border bg-card"
@@ -799,19 +850,41 @@ export function ProjectWorkbench({
               <button
                 type="button"
                 role="tab"
-                id="tab-details"
-                aria-selected={activeTab === "details"}
-                aria-controls="panel-details"
-                onClick={() => setActiveTab("details")}
+                id="tab-observations"
+                aria-selected={activeTab === "observations"}
+                aria-controls="panel-observations"
+                onClick={() => setActiveTab("observations")}
                 className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                  activeTab === "details"
+                  activeTab === "observations"
                     ? "bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 }`}
               >
-                Asset &amp; queue inspector
+                Vision observations
               </button>
             </div>
+
+            {parsedObservations && activeTab === "preview" ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setShowOverlays((prev) => !prev)}
+                className="gap-1.5"
+              >
+                {showOverlays ? (
+                  <>
+                    <EyeOff className="size-3.5" aria-hidden="true" />
+                    Hide boxes
+                  </>
+                ) : (
+                  <>
+                    <Eye className="size-3.5" aria-hidden="true" />
+                    Show boxes
+                  </>
+                )}
+              </Button>
+            ) : null}
           </div>
 
           {activeTab === "preview" ? (
@@ -832,8 +905,8 @@ export function ProjectWorkbench({
                   </h3>
                   <p className="mt-1 max-w-sm text-xs text-muted-foreground">
                     Drop a PNG, JPEG, or WebP screenshot in the intake panel to
-                    upload directly to MinIO, strip EXIF metadata, and inspect
-                    the normalized image.
+                    upload directly to MinIO, strip EXIF, and run PaddleOCR +
+                    OpenCV region extraction.
                   </p>
                 </div>
               ) : (
@@ -845,6 +918,41 @@ export function ProjectWorkbench({
                       alt={previewAlt}
                       className="block max-h-[540px] w-auto max-w-full object-contain"
                     />
+                    {parsedObservations && showOverlays ? (
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0"
+                      >
+                        {parsedObservations.regions.map((region) => (
+                          <div
+                            key={region.id}
+                            style={{
+                              left: `${region.bbox.x * 100}%`,
+                              top: `${region.bbox.y * 100}%`,
+                              width: `${region.bbox.w * 100}%`,
+                              height: `${region.bbox.h * 100}%`,
+                            }}
+                            className="absolute border border-signal/80 bg-signal/5"
+                          />
+                        ))}
+                        {parsedObservations.ocr.blocks.map((block) => (
+                          <div
+                            key={block.id}
+                            style={{
+                              left: `${block.bbox.x * 100}%`,
+                              top: `${block.bbox.y * 100}%`,
+                              width: `${block.bbox.w * 100}%`,
+                              height: `${block.bbox.h * 100}%`,
+                            }}
+                            className="absolute border border-verified/80 bg-verified/10"
+                          >
+                            <span className="inline-block bg-verified px-1 font-mono text-[9px] font-semibold text-white">
+                              {block.reading_order}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
 
                   {persistedAsset ? (
@@ -866,105 +974,189 @@ export function ProjectWorkbench({
           ) : (
             <div
               role="tabpanel"
-              id="panel-details"
-              aria-labelledby="tab-details"
+              id="panel-observations"
+              aria-labelledby="tab-observations"
               className="p-4 sm:p-6"
             >
-              {!persistedAsset && !jobStatus ? (
+              {!parsedObservations ? (
                 <div className="flex min-h-[360px] flex-col items-center justify-center rounded-md border border-dashed border-border bg-background/60 px-6 py-12 text-center">
-                  <p className="text-sm font-medium text-foreground">
-                    No persisted asset or job record yet
+                  <ScanText
+                    className="size-8 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <p className="mt-3 text-sm font-medium text-foreground">
+                    No completed vision analysis yet
                   </p>
                   <p className="mt-1 max-w-md text-xs text-muted-foreground">
-                    Upload a screenshot and start the demo job to inspect the
-                    server-verified PNG attributes, SHA-256 checksum, and ARQ
-                    execution state.
+                    Upload a screenshot or run vision analysis on your normalized
+                    asset to inspect OCR text spans, raw geometric regions, and
+                    recorded model versions.
                   </p>
                 </div>
               ) : (
                 <div className="space-y-6">
-                  {persistedAsset ? (
-                    <div className="space-y-3">
+                  {/* Metrics strip */}
+                  <div className="grid gap-3 sm:grid-cols-4">
+                    <div className="rounded-md border border-border bg-background p-3">
+                      <p className="text-[11px] text-muted-foreground">
+                        Processing time
+                      </p>
+                      <p className="mt-1 font-mono text-sm font-medium tabular-nums text-foreground">
+                        {analysisQuery.data?.duration_ms ?? 0} ms
+                      </p>
+                    </div>
+                    <div className="rounded-md border border-border bg-background p-3">
+                      <p className="text-[11px] text-muted-foreground">
+                        OCR blocks
+                      </p>
+                      <p className="mt-1 font-mono text-sm font-medium tabular-nums text-foreground">
+                        {parsedObservations.ocr.block_count}
+                      </p>
+                    </div>
+                    <div className="rounded-md border border-border bg-background p-3">
+                      <p className="text-[11px] text-muted-foreground">
+                        Geometric regions
+                      </p>
+                      <p className="mt-1 font-mono text-sm font-medium tabular-nums text-foreground">
+                        {parsedObservations.regions.length}
+                      </p>
+                    </div>
+                    <div className="rounded-md border border-border bg-background p-3">
+                      <p className="text-[11px] text-muted-foreground">
+                        Layout &amp; columns
+                      </p>
+                      <p className="mt-1 font-mono text-sm font-medium text-foreground">
+                        {parsedObservations.layout.viewport_class} ·{" "}
+                        {parsedObservations.layout.estimated_columns} col
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Raw OCR observations */}
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
                       <h3 className="text-xs font-semibold text-foreground">
-                        Server-normalized asset record
+                        OCR observations ({parsedObservations.ocr.provider})
                       </h3>
-                      <div className="grid gap-3 sm:grid-cols-4">
-                        <div className="rounded-md border border-border bg-background p-3">
-                          <p className="text-[11px] text-muted-foreground">
-                            Dimensions
-                          </p>
-                          <p className="mt-1 font-mono text-sm font-medium tabular-nums text-foreground">
-                            {persistedAsset.width}×{persistedAsset.height}
-                          </p>
-                        </div>
-                        <div className="rounded-md border border-border bg-background p-3">
-                          <p className="text-[11px] text-muted-foreground">
-                            Color mode
-                          </p>
-                          <p className="mt-1 font-mono text-sm font-medium text-foreground">
-                            {persistedAsset.color_mode ?? "RGB"}
-                          </p>
-                        </div>
-                        <div className="rounded-md border border-border bg-background p-3">
-                          <p className="text-[11px] text-muted-foreground">
-                            EXIF stripped
-                          </p>
-                          <p className="mt-1 font-mono text-sm font-medium text-foreground">
-                            {persistedAsset.exif_stripped ? "yes" : "no"}
-                          </p>
-                        </div>
-                        <div className="rounded-md border border-border bg-background p-3">
-                          <p className="text-[11px] text-muted-foreground">
-                            Orientation fixed
-                          </p>
-                          <p className="mt-1 font-mono text-sm font-medium text-foreground">
-                            {persistedAsset.orientation_normalized
-                              ? "yes"
-                              : "no change"}
-                          </p>
-                        </div>
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        {parsedObservations.ocr.model_version}
+                      </span>
+                    </div>
+                    {parsedObservations.ocr.blocks.length === 0 ? (
+                      <p className="mt-2 rounded-md border border-border bg-background p-3 text-xs text-muted-foreground">
+                        No readable text blocks detected in this image.
+                      </p>
+                    ) : (
+                      <ul className="mt-2 divide-y divide-border rounded-md border border-border">
+                        {parsedObservations.ocr.blocks.map((block) => (
+                          <li
+                            key={block.id}
+                            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <span className="inline-flex size-5 shrink-0 items-center justify-center rounded bg-muted font-mono text-[11px] font-medium text-foreground">
+                                {block.reading_order}
+                              </span>
+                              <span className="truncate font-medium text-foreground">
+                                {block.text}
+                              </span>
+                            </div>
+                            <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                              ({block.bbox.x.toFixed(2)}, {block.bbox.y.toFixed(2)},{" "}
+                              {block.bbox.w.toFixed(2)}, {block.bbox.h.toFixed(2)}) ·{" "}
+                              {(block.confidence * 100).toFixed(0)}%
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+
+                  {/* Separated semantic heuristic candidates */}
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-xs font-semibold text-foreground">
+                        Semantic role candidates (heuristic, separate from raw observations)
+                      </h3>
+                      <Badge variant="outline" className="font-mono text-[10px]">
+                        {
+                          parsedObservations.layout.semantic_interpretations
+                            .interpretation_method
+                        }
+                      </Badge>
+                    </div>
+                    <div className="mt-2 rounded-md border border-border">
+                      <div className="hidden overflow-x-auto sm:block">
+                        <table className="w-full text-left text-xs">
+                          <thead className="border-b border-border bg-muted/60 text-muted-foreground">
+                            <tr>
+                              <th className="px-3 py-2 font-medium">Region</th>
+                              <th className="px-3 py-2 font-medium">Role guess</th>
+                              <th className="px-3 py-2 font-medium">Rationale</th>
+                              <th className="px-3 py-2 text-right font-medium">
+                                Confidence
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border">
+                            {parsedObservations.layout.semantic_interpretations.candidates
+                              .slice(0, 12)
+                              .map((cand) => (
+                                <tr key={cand.region_id}>
+                                  <td className="px-3 py-2 font-mono text-muted-foreground">
+                                    {cand.region_id}
+                                  </td>
+                                  <td className="px-3 py-2 font-mono font-medium text-foreground">
+                                    {cand.candidate_role}
+                                  </td>
+                                  <td className="px-3 py-2 text-muted-foreground">
+                                    {cand.rationale}
+                                  </td>
+                                  <td className="px-3 py-2 text-right font-mono tabular-nums text-foreground">
+                                    {(cand.confidence * 100).toFixed(0)}%
+                                  </td>
+                                </tr>
+                              ))}
+                          </tbody>
+                        </table>
                       </div>
+                      <ul className="divide-y divide-border sm:hidden">
+                        {parsedObservations.layout.semantic_interpretations.candidates
+                          .slice(0, 12)
+                          .map((cand) => (
+                            <li key={cand.region_id} className="space-y-1 p-3 text-xs">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-mono font-medium text-foreground">
+                                  {cand.candidate_role} ({cand.region_id})
+                                </span>
+                                <span className="font-mono tabular-nums text-foreground">
+                                  {(cand.confidence * 100).toFixed(0)}%
+                                </span>
+                              </div>
+                              <p className="text-muted-foreground">{cand.rationale}</p>
+                            </li>
+                          ))}
+                      </ul>
+                    </div>
+                  </div>
+
+                  {/* Runtime package versions */}
+                  {parsedObservations.versions ? (
+                    <div className="rounded-md border border-border bg-background p-3 font-mono text-[11px] text-muted-foreground">
+                      <p className="font-semibold text-foreground">
+                        Recorded runtime &amp; package versions
+                      </p>
+                      <p className="mt-1">
+                        paddleocr {parsedObservations.versions.paddleocr} (
+                        {parsedObservations.versions.ocr_model_version}) ·
+                        paddlepaddle {parsedObservations.versions.paddlepaddle} ·
+                        opencv {parsedObservations.versions.opencv} · pillow{" "}
+                        {parsedObservations.versions.pillow} · detector{" "}
+                        {parsedObservations.versions.detector_provider}:
+                        {parsedObservations.versions.detector_version}
+                      </p>
                     </div>
                   ) : null}
-
-                  {jobStatus ? (
-                    <div className="space-y-3">
-                      <h3 className="text-xs font-semibold text-foreground">
-                        Persisted job state
-                      </h3>
-                      <dl className="grid gap-3 rounded-md border border-border bg-background p-4 text-xs sm:grid-cols-3">
-                        <div>
-                          <dt className="text-[11px] text-muted-foreground">
-                            Job ID
-                          </dt>
-                          <dd className="mt-1 truncate font-mono text-foreground">
-                            {jobStatus.id}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-[11px] text-muted-foreground">
-                            Stage &amp; progress
-                          </dt>
-                          <dd className="mt-1 font-mono text-foreground">
-                            {jobStatus.stage} ({jobStatus.progress}%)
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-[11px] text-muted-foreground">
-                            Retries
-                          </dt>
-                          <dd className="mt-1 font-mono tabular-nums text-foreground">
-                            {jobStatus.retries} / {jobStatus.max_retries}
-                          </dd>
-                        </div>
-                      </dl>
-                    </div>
-                  ) : null}
-
-                  <p className="text-[11px] text-muted-foreground">
-                    Vision OCR, UI element detection, and Gemini DesignSpec
-                    synthesis are intentionally deferred to Phases 5–6.
-                  </p>
                 </div>
               )}
             </div>

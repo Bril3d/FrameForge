@@ -34,7 +34,7 @@ async function ProjectDetailContent({
     redirect("/sign-in");
   }
 
-  const [projectRes, assetsRes, jobsRes] = await Promise.all([
+  const [projectRes, assetsRes, jobsRes, analysesRes] = await Promise.all([
     client.GET("/api/v1/projects/{project_id}", {
       params: { path: { project_id: parsedId.data } },
     }),
@@ -43,6 +43,9 @@ async function ProjectDetailContent({
     }),
     client.GET("/api/v1/projects/{project_id}/jobs", {
       params: { path: { project_id: parsedId.data }, query: { limit: 10 } },
+    }),
+    client.GET("/api/v1/projects/{project_id}/analyses", {
+      params: { path: { project_id: parsedId.data } },
     }),
   ]);
 
@@ -93,6 +96,7 @@ async function ProjectDetailContent({
         initialProject={project}
         initialAssets={assetsRes.data?.items ?? []}
         initialJobs={jobsRes.data?.items ?? []}
+        initialAnalyses={analysesRes.data?.items ?? []}
       />
     </>
   );
