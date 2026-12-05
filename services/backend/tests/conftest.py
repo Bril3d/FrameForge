@@ -13,12 +13,16 @@ from app.core.security import JWKSVerifier
 from app.infrastructure.db import Base, create_engine, create_session_factory
 from app.infrastructure.models import User  # noqa: F401
 from app.main import create_app
+from tests.fakes import FakeArqRedis, InMemoryObjectStorage
 from tests.test_auth import _generate_ed25519_keypair, _sign_token
 
 DEFAULT_TEST_DB_URL = (
     "postgresql+asyncpg://frameforge:frameforge_dev_password@127.0.0.1:5433/frameforge_test"
 )
 DEFAULT_ADMIN_PG_DSN = "postgresql://frameforge:frameforge_dev_password@127.0.0.1:5433/postgres"
+
+
+_SCHEMA_RESET_DONE = False
 
 
 async def _ensure_test_database() -> None:
@@ -54,17 +58,24 @@ def test_settings() -> Settings:
 @pytest.fixture
 async def db_engine(test_settings: Settings) -> AsyncIterator[AsyncEngine]:
     """Ensure clean PostgreSQL test schema per test module/case."""
+    global _SCHEMA_RESET_DONE
     await _ensure_test_database()
     engine = create_engine(test_settings.database_url)
     async with engine.begin() as conn:
-        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
-        await conn.run_sync(Base.metadata.create_all)
-        await conn.execute(
-            text(
-                "TRUNCATE TABLE audit_events, evaluation_runs, builds, generations, "
-                "analyses, assets, jobs, projects, users RESTART IDENTITY CASCADE"
+        if not _SCHEMA_RESET_DONE:
+            await conn.execute(text("DROP SCHEMA public CASCADE"))
+            await conn.execute(text("CREATE SCHEMA public"))
+            await conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
+            await conn.run_sync(Base.metadata.create_all)
+            _SCHEMA_RESET_DONE = True
+        else:
+            await conn.execute(
+                text(
+                    "TRUNCATE TABLE outbox_events, audit_events, evaluation_runs, "
+                    "builds, generations, analyses, jobs, assets, projects, users "
+                    "RESTART IDENTITY CASCADE"
+                )
             )
-        )
     try:
         yield engine
     finally:
@@ -86,10 +97,24 @@ def jwks_keypair() -> tuple[Any, dict[str, Any]]:
 
 
 @pytest.fixture
+def fake_storage() -> InMemoryObjectStorage:
+    """Provide an in-memory ObjectStoragePort fake for isolated backend tests."""
+    return InMemoryObjectStorage()
+
+
+@pytest.fixture
+def fake_redis() -> FakeArqRedis:
+    """Provide a fake ARQ Redis pool with `_job_id` deduplication."""
+    return FakeArqRedis()
+
+
+@pytest.fixture
 async def test_app(
     test_settings: Settings,
     db_engine: AsyncEngine,
     jwks_keypair: tuple[Any, dict[str, Any]],
+    fake_storage: InMemoryObjectStorage,
+    fake_redis: FakeArqRedis,
 ) -> Any:
     """Provide a FastAPI app wired to real PostgreSQL and an in-memory Ed25519 JWKS."""
     _, jwk = jwks_keypair
@@ -98,9 +123,14 @@ async def test_app(
         return {"keys": [jwk]}
 
     verifier = JWKSVerifier(test_settings, jwks_fetcher=fetch_jwks)
-    app = create_app(settings=test_settings, jwks_verifier=verifier)
+    app = create_app(
+        settings=test_settings,
+        jwks_verifier=verifier,
+        object_storage=fake_storage,
+    )
     app.state.db_engine = db_engine
     app.state.session_factory = create_session_factory(db_engine)
+    app.state.redis_pool = fake_redis
     return app
 
 

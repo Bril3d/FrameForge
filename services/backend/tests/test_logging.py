@@ -13,7 +13,8 @@ def test_json_log_formatter_redacts_secrets_and_dsns() -> None:
         lineno=10,
         msg=(
             "Connecting with postgresql+asyncpg://frameforge:supersecret@localhost:5432/db "
-            "and Authorization: Bearer eyJhbGciOiJFZERTQSJ9.secret.sig"
+            "and Authorization: Bearer eyJhbGciOiJFZERTQSJ9.secret.sig "
+            "url=http://127.0.0.1:9000/b/k?X-Amz-Credential=AKIASECRET&X-Amz-Signature=deadbeef"
         ),
         args=(),
         exc_info=None,
@@ -27,6 +28,8 @@ def test_json_log_formatter_redacts_secrets_and_dsns() -> None:
 
     assert "supersecret" not in rendered
     assert "eyJhbGciOiJFZERTQSJ9" not in rendered
+    assert "AKIASECRET" not in rendered
+    assert "deadbeef" not in rendered
     assert "raw-jwt-token" not in rendered
     assert "my-secret-password" not in rendered
     assert payload["safe_id"] == "proj-123"
