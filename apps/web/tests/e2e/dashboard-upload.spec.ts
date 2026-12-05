@@ -1,61 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
-import zlib from "node:zlib";
 import { expect, test } from "@playwright/test";
 
 const SCREENSHOT_DIR = process.env.PLAYWRIGHT_SCREENSHOT_DIR;
-
-function crc32(buf: Buffer): number {
-  let crc = 0xffffffff;
-  for (const byte of buf) {
-    crc ^= byte;
-    for (let i = 0; i < 8; i++) {
-      crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
-    }
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-function makeChunk(type: string, data: Buffer): Buffer {
-  const typeBuf = Buffer.from(type, "ascii");
-  const lenBuf = Buffer.alloc(4);
-  lenBuf.writeUInt32BE(data.length, 0);
-  const crcBuf = Buffer.alloc(4);
-  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
-  return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
-}
-
-function createSolidPng(width: number, height: number): Buffer {
-  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(width, 0);
-  ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8;
-  ihdr[9] = 2;
-  ihdr[10] = 0;
-  ihdr[11] = 0;
-  ihdr[12] = 0;
-
-  const rowSize = 1 + width * 3;
-  const raw = Buffer.alloc(rowSize * height);
-  for (let y = 0; y < height; y++) {
-    const rowStart = y * rowSize;
-    raw[rowStart] = 0;
-    for (let x = 0; x < width; x++) {
-      const px = rowStart + 1 + x * 3;
-      raw[px] = 20;
-      raw[px + 1] = 82;
-      raw[px + 2] = 186;
-    }
-  }
-  const idat = zlib.deflateSync(raw);
-  return Buffer.concat([
-    signature,
-    makeChunk("IHDR", ihdr),
-    makeChunk("IDAT", idat),
-    makeChunk("IEND", Buffer.alloc(0)),
-  ]);
-}
+const SAMPLE_SCREENSHOT_PATH = path.resolve(
+  __dirname,
+  "../../../../evals/datasets/phase5_ui_baseline/images/02_auth_signin_desktop.png",
+);
 
 async function saveScreenshot(
   page: import("@playwright/test").Page,
@@ -69,11 +20,11 @@ async function saveScreenshot(
   });
 }
 
-test.describe("FrameForge Phase 4 uploads & durable queue", () => {
-  test("authenticates, uploads directly to MinIO, normalizes image, and polls real ARQ jobs", async ({
+test.describe("FrameForge Phase 5 Vision Engine E2E", () => {
+  test("uploads screenshot to MinIO, runs real PaddleOCR + OpenCV worker, and renders observations", async ({
     page,
   }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(120_000);
     const consoleErrors: string[] = [];
     page.on("console", (msg) => {
       if (msg.type() === "error") {
@@ -95,9 +46,9 @@ test.describe("FrameForge Phase 4 uploads & durable queue", () => {
     await expect(page).toHaveURL(/\/sign-up$/);
 
     const uniqueSuffix = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
-    const email = `pw4-${uniqueSuffix}@example.com`;
+    const email = `pw5-${uniqueSuffix}@example.com`;
 
-    await page.getByLabel("Name").fill("Phase4 Reviewer");
+    await page.getByLabel("Name").fill("Vision Reviewer");
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password").fill("Password123!");
     await page.getByRole("button", { name: "Create account" }).click();
@@ -108,17 +59,17 @@ test.describe("FrameForge Phase 4 uploads & durable queue", () => {
     ).toBeVisible();
 
     // Create a project and navigate to its workbench
-    await page.getByLabel("Project name").fill("MinIO Queue Verification");
+    await page.getByLabel("Project name").fill("Vision Baseline Sign-In");
     await page
       .getByLabel(/Notes/i)
-      .fill("Phase 4 presigned upload and ARQ worker smoke");
+      .fill("Phase 5 live PaddleOCR and OpenCV geometry verification");
     await page.getByRole("button", { name: "Create project" }).click();
 
     await expect(page).toHaveURL(/\/projects\/[0-9a-f-]+$/, {
       timeout: 15_000,
     });
     await expect(
-      page.getByText("Phase 4 Storage & Durable Queue Active"),
+      page.getByText("Phase 5 Vision Engine Baseline Active"),
     ).toBeVisible();
 
     // Reject SVG upload cleanly
@@ -132,48 +83,54 @@ test.describe("FrameForge Phase 4 uploads & durable queue", () => {
       page.getByRole("region", { name: "Screenshot intake" }).getByRole("alert"),
     ).toContainText("Upload rejected");
 
-    // Stage and upload a real 1280x720 PNG via presigned MinIO URL + /complete + ARQ demo job
+    // Upload real reference UI screenshot (02_auth_signin_desktop.png)
+    const sampleBytes = fs.readFileSync(SAMPLE_SCREENSHOT_PATH);
     await fileInput.setInputFiles({
-      name: "phase4-desktop.png",
+      name: "02_auth_signin_desktop.png",
       mimeType: "image/png",
-      buffer: createSolidPng(1280, 720),
+      buffer: sampleBytes,
     });
 
-    await expect(page.getByText("phase4-desktop.png")).toBeVisible();
-    await page.getByRole("button", { name: "Upload & run demo job" }).click();
+    await expect(page.getByText("02_auth_signin_desktop.png")).toBeVisible();
+    await page
+      .getByRole("button", { name: "Upload & analyze screenshot" })
+      .click();
 
+    // Wait for worker + PaddleOCR + OpenCV pipeline completion
     await expect(page.getByText("completed · 100%")).toBeVisible({
-      timeout: 25_000,
+      timeout: 90_000,
     });
     await expect(page.getByText(/Raw key: uploads\//)).toBeVisible();
     await expect(page.getByText(/Normalized key: normalized\//)).toBeVisible();
     await expect(page.getByText(/SHA-256: [0-9a-f]{64}/)).toBeVisible();
-    await saveScreenshot(page, "phase4-workbench-completed.png");
+    await expect(page.getByRole("button", { name: "Hide boxes" })).toBeVisible();
+    await saveScreenshot(page, "phase5-workbench-preview.png");
 
-    // Verify real ARQ bounded transient failure + automatic retry recovery
-    await page
-      .getByLabel("Simulate transient failure (tests bounded ARQ retry)")
-      .check();
-    await page.getByRole("button", { name: "Run demo queue job" }).click();
-    await expect(page.getByText("completed · 100%")).toBeVisible({
-      timeout: 25_000,
-    });
-
-    // Keyboard navigate to Asset & queue inspector tab
+    // Keyboard navigate to Vision observations tab and inspect real OCR + heuristic candidates
     const previewTab = page.getByRole("tab", { name: "Screenshot preview" });
     await previewTab.focus();
     await page.keyboard.press("ArrowRight");
     await expect(
-      page.getByRole("tab", { name: "Asset & queue inspector" }),
+      page.getByRole("tab", { name: "Vision observations" }),
     ).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByText("Server-normalized asset record")).toBeVisible();
-    await expect(page.getByText("1 / 2")).toBeVisible();
-    await saveScreenshot(page, "phase4-workbench-inspector.png");
 
-    // Reload to prove persisted PostgreSQL asset + job and presigned MinIO preview survive reload
+    await expect(page.getByText(/OCR observations \(paddleocr\)/)).toBeVisible();
+    await expect(page.getByText(/Sign in to FrameForge/i)).toBeVisible();
+    await expect(
+      page.getByText(
+        "Semantic role candidates (heuristic, separate from raw observations)",
+      ),
+    ).toBeVisible();
+    await expect(page.getByText(/ocr_geometry_heuristic_v1/)).toBeVisible();
+    await expect(
+      page.getByText(/Recorded runtime & package versions/),
+    ).toBeVisible();
+    await saveScreenshot(page, "phase5-workbench-observations.png");
+
+    // Reload to prove persisted PostgreSQL analysis & MinIO normalized asset survive reload
     await page.reload();
     await expect(page.getByText("completed · 100%")).toBeVisible({
-      timeout: 10_000,
+      timeout: 15_000,
     });
     await expect(
       page.getByRole("img", { name: /Normalized screenshot/ }),
@@ -192,7 +149,7 @@ test.describe("FrameForge Phase 4 uploads & durable queue", () => {
     await expect(page).toHaveURL(/\/$/);
 
     await page
-      .getByRole("button", { name: "Delete project MinIO Queue Verification" })
+      .getByRole("button", { name: "Delete project Vision Baseline Sign-In" })
       .click();
     await page.getByRole("button", { name: "Confirm" }).click();
     await expect(
