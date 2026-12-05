@@ -1,31 +1,62 @@
 import logging
 from typing import Any
 
+from arq import cron
 from arq.connections import RedisSettings
 
+from app.application.outbox import dispatch_pending_outbox_events
 from app.core.config import get_settings
 from app.core.logging import configure_logging
-from app.worker.tasks import ping
+from app.infrastructure.db import create_engine, create_session_factory
+from app.worker.tasks import dispatch_outbox_cron, ping, run_demo_job
 
 logger = logging.getLogger(__name__)
 
 
-async def startup(_ctx: dict[str, Any]) -> None:
-    """Configure worker logging on startup."""
+async def startup(ctx: dict[str, Any]) -> None:
+    """Initialize worker logging, database session factory, and drain initial outbox."""
     settings = get_settings()
     configure_logging(settings.log_level)
+
+    engine = create_engine(settings.database_url)
+    session_factory = create_session_factory(engine)
+    ctx["db_engine"] = engine
+    ctx["session_factory"] = session_factory
+
+    redis_pool = ctx.get("redis")
+    if redis_pool is not None:
+        try:
+            async with session_factory() as session:
+                dispatched = await dispatch_pending_outbox_events(session, redis_pool)
+                if dispatched:
+                    logger.info("Dispatched %s pending outbox job(s) on startup", dispatched)
+        except Exception as exc:
+            logger.warning("Startup outbox sweep failed: %s", type(exc).__name__)
+
     logger.info("ARQ worker started in %s environment", settings.environment)
 
 
-async def shutdown(_ctx: dict[str, Any]) -> None:
-    """Log worker shutdown."""
+async def shutdown(ctx: dict[str, Any]) -> None:
+    """Dispose database engine and log worker shutdown."""
+    engine = ctx.get("db_engine")
+    if engine is not None:
+        await engine.dispose()
     logger.info("ARQ worker shutting down")
 
 
 class WorkerSettings:
     """ARQ worker configuration."""
 
-    functions = [ping]
+    functions = [ping, run_demo_job]
+    cron_jobs = [
+        cron(
+            dispatch_outbox_cron,
+            second=set(range(0, 60, max(1, get_settings().outbox_poll_interval_seconds))),
+            run_at_startup=True,
+            unique=True,
+        )
+    ]
     on_startup = startup
     on_shutdown = shutdown
+    max_tries = get_settings().job_max_retries + 1
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
