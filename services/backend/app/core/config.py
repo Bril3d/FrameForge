@@ -57,6 +57,12 @@ class Settings(BaseSettings):
     job_max_retries: int = Field(default=2, ge=0, le=5)
     outbox_poll_interval_seconds: int = Field(default=2, ge=1, le=60)
 
+    ocr_provider: Literal["paddleocr"] = "paddleocr"
+    ocr_model_version: str = "PP-OCRv6"
+    ocr_lang: str = "en"
+    vision_detector_provider: Literal["heuristic_cv_ocr", "custom_yolo"] = "heuristic_cv_ocr"
+    vision_yolo_checkpoint_path: str | None = None
+
     auth_jwks_url: str = "http://127.0.0.1:3000/api/auth/jwks"
     auth_issuer: str = "http://127.0.0.1:3000"
     auth_audience: str = "frameforge-api"
