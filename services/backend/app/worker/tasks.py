@@ -12,6 +12,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.application.outbox import dispatch_pending_outbox_events
+from app.builds.docker_runner import (
+    BuildSandboxPort,
+    SandboxBlockedError,
+    get_build_runner,
+)
+from app.builds.validators import (
+    ALLOWED_BUILD_INPUT_PATHS,
+    MAX_BUILD_INPUT_FILE_BYTES,
+    SandboxSecurityError,
+)
 from app.core.config import get_settings
 from app.domain.analyses import VisionAnalysisBundle
 from app.domain.assets import validate_object_key
@@ -23,7 +33,16 @@ from app.generation.interfaces import (
     GenerationContext,
 )
 from app.generation.renderer import DeterministicReactRenderer, RenderSecurityError
-from app.infrastructure.models import Analysis, Asset, AuditEvent, Generation, Job, Project, utc_now
+from app.infrastructure.models import (
+    Analysis,
+    Asset,
+    AuditEvent,
+    Build,
+    Generation,
+    Job,
+    Project,
+    utc_now,
+)
 from app.infrastructure.storage import ObjectStoragePort, S3ObjectStorage
 from app.vision.detector import get_region_detector
 from app.vision.ocr import get_ocr_provider
@@ -676,5 +695,260 @@ async def run_generation_job(ctx: dict[str, Any], job_id_str: str) -> dict[str, 
             await session.commit()
 
         return {"status": "completed", "skipped": False, "generation_id": str(generation_id)}
+    finally:
+        await asyncio.to_thread(shutil.rmtree, work_dir, True)
+
+
+async def run_build_job(ctx: dict[str, Any], job_id_str: str) -> dict[str, Any]:
+    """Execute an isolated build sandbox over approved rendered Generation files."""
+    session_factory: async_sessionmaker[AsyncSession] = ctx["session_factory"]
+    settings = get_settings()
+    storage: ObjectStoragePort = ctx.get("storage") or S3ObjectStorage(settings)
+    job_id = UUID(job_id_str)
+    job_try = int(ctx.get("job_try", 1))
+
+    async with session_factory() as session:
+        job = (
+            await session.execute(select(Job).where(Job.id == job_id).with_for_update())
+        ).scalar_one_or_none()
+        if job is None:
+            return {"status": "missing", "skipped": True}
+        if job.status in {"completed", "failed", "cancelled"}:
+            return {"status": job.status, "skipped": True}
+
+        build_id_raw = job.payload_json.get("build_id")
+        generation_id_raw = job.payload_json.get("generation_id")
+        if not build_id_raw or not generation_id_raw:
+            job.status = "failed"
+            job.stage = "failed"
+            job.error_code = "INVALID_BUILD_JOB_PAYLOAD"
+            job.error_detail = "Missing build_id or generation_id in build payload."
+            job.completed_at = utc_now()
+            await session.commit()
+            return {"status": "failed", "skipped": False}
+
+        build_id = UUID(str(build_id_raw))
+        generation_id = UUID(str(generation_id_raw))
+        build = await session.get(Build, build_id)
+        generation = await session.get(Generation, generation_id)
+        if (
+            build is None
+            or generation is None
+            or generation.status != "completed"
+            or not generation.rendered_prefix
+        ):
+            job.status = "failed"
+            job.stage = "failed"
+            job.error_code = "BUILD_INPUT_UNAVAILABLE"
+            job.error_detail = "Completed generation output is unavailable for build."
+            job.completed_at = utc_now()
+            if build is not None:
+                build.status = "failed"
+                build.error_code = "BUILD_INPUT_UNAVAILABLE"
+            await session.commit()
+            return {"status": "failed", "skipped": False}
+
+        if job.started_at is None:
+            job.started_at = utc_now()
+        job.status = "running"
+        job.stage = "staging_validated_inputs"
+        job.progress = max(job.progress, 20)
+        job.error_code = None
+        job.error_detail = None
+        build.status = "running"
+        rendered_prefix = generation.rendered_prefix.rstrip("/")
+        owner_id = job.owner_id
+        project_id = build.project_id
+        max_retries = job.max_retries
+        await session.commit()
+
+    work_dir = Path(await asyncio.to_thread(tempfile.mkdtemp, prefix="ff_build_work_"))
+    try:
+        try:
+            runner: BuildSandboxPort = ctx.get("build_runner") or get_build_runner(settings)
+            staged_inputs: dict[str, bytes] = {}
+            for idx, rel_path in enumerate(sorted(ALLOWED_BUILD_INPUT_PATHS)):
+                obj_key = validate_object_key(
+                    f"{rendered_prefix}/{rel_path}",
+                    expected_prefix="generated",
+                )
+                local_in = work_dir / f"in_{idx}"
+                await storage.download_to_file_bounded(
+                    obj_key,
+                    local_in,
+                    max_bytes=MAX_BUILD_INPUT_FILE_BYTES,
+                )
+                staged_inputs[rel_path] = await asyncio.to_thread(local_in.read_bytes)
+
+            async with session_factory() as session:
+                job = (
+                    await session.execute(select(Job).where(Job.id == job_id).with_for_update())
+                ).scalar_one_or_none()
+                if job is None or job.status in {"completed", "failed"}:
+                    return {"status": "skipped", "skipped": True}
+                job.stage = "running_isolated_build"
+                job.progress = 55
+                await session.commit()
+
+            outcome = await runner.execute(
+                build_id=build_id,
+                input_files=staged_inputs,
+                workspace_root=work_dir,
+            )
+
+            artifact_prefix = f"artifacts/{project_id}/{generation_id}/{build_id}"
+            dist_prefix = f"{artifact_prefix}/dist"
+            manifest_files: dict[str, Any] = {}
+            total_bytes = 0
+
+            for idx, item in enumerate(outcome.artifacts):
+                dist_key = validate_object_key(
+                    f"{dist_prefix}/{item.rel_path}",
+                    expected_prefix="artifacts",
+                )
+                out_file = work_dir / f"dist_{idx}"
+                await asyncio.to_thread(out_file.write_bytes, item.content)
+                content_type = (
+                    "text/html; charset=utf-8"
+                    if item.rel_path.endswith(".html")
+                    else (
+                        "application/javascript; charset=utf-8"
+                        if item.rel_path.endswith(".js")
+                        else (
+                            "text/css; charset=utf-8"
+                            if item.rel_path.endswith(".css")
+                            else "application/octet-stream"
+                        )
+                    )
+                )
+                await storage.upload_from_file(dist_key, out_file, content_type=content_type)
+                manifest_files[item.rel_path] = {
+                    "sha256": item.sha256,
+                    "size_bytes": item.size_bytes,
+                }
+                total_bytes += item.size_bytes
+
+            log_key = validate_object_key(
+                f"{artifact_prefix}/build.log",
+                expected_prefix="artifacts",
+            )
+            log_file = work_dir / "build.log"
+            await asyncio.to_thread(log_file.write_text, outcome.log_text, encoding="utf-8")
+            await storage.upload_from_file(
+                log_key, log_file, content_type="text/plain; charset=utf-8"
+            )
+            index_key = validate_object_key(
+                f"{dist_prefix}/index.html", expected_prefix="artifacts"
+            )
+        except Exception as exc:
+            logger.warning(
+                "Build attempt %s failed for job %s: %s",
+                job_try,
+                job_id,
+                type(exc).__name__,
+            )
+            is_retryable = (
+                isinstance(exc, SandboxSecurityError)
+                and not isinstance(exc, SandboxBlockedError)
+                and exc.error_code == "BUILD_CONTAINER_FAILED"
+            )
+            async with session_factory() as session:
+                job = (
+                    await session.execute(select(Job).where(Job.id == job_id).with_for_update())
+                ).scalar_one_or_none()
+                build = await session.get(Build, build_id)
+                if job is None or job.status in {"completed", "failed"}:
+                    return {"status": "skipped", "skipped": True}
+
+                err_code = (
+                    exc.error_code
+                    if isinstance(exc, SandboxSecurityError)
+                    else "BUILD_EXECUTION_FAILED"
+                )
+                if is_retryable and job_try <= max_retries:
+                    job.retries = job_try
+                    job.status = "retrying"
+                    job.stage = "retry_scheduled"
+                    job.error_code = err_code
+                    job.error_detail = f"Build attempt {job_try} failed; retrying."
+                    await session.commit()
+                    raise Retry(defer=job_try * 2) from exc
+
+                job.retries = min(job_try, max_retries)
+                job.status = "failed"
+                job.stage = "failed"
+                job.error_code = err_code
+                job.error_detail = f"Build failed ({err_code})."
+                job.completed_at = utc_now()
+                if build is not None:
+                    build.status = "failed"
+                    build.error_code = err_code
+                session.add(
+                    AuditEvent(
+                        actor_user_id=owner_id,
+                        action="build.failed",
+                        resource_type="build",
+                        resource_id=build_id,
+                        metadata_json={"job_id": str(job_id), "error_code": err_code},
+                    )
+                )
+                await session.commit()
+                return {"status": "failed", "skipped": False}
+
+        async with session_factory() as session:
+            job = (
+                await session.execute(select(Job).where(Job.id == job_id).with_for_update())
+            ).scalar_one_or_none()
+            build = await session.get(Build, build_id)
+            if job is None or build is None or job.status in {"completed", "failed"}:
+                return {"status": "skipped", "skipped": True}
+
+            build.build_image_version = outcome.build_image_version
+            build.sandbox_mode = outcome.sandbox_mode
+            build.isolation_verified = outcome.isolation_verified
+            build.logs_object_key = log_key
+            build.artifact_prefix = dist_prefix
+            build.artifact_object_key = index_key
+            build.artifact_manifest_json = {
+                "file_count": len(manifest_files),
+                "total_bytes": total_bytes,
+                "files": manifest_files,
+            }
+            build.duration_ms = outcome.duration_ms
+            build.status = "completed"
+            build.error_code = None
+
+            job.status = "completed"
+            job.stage = "completed"
+            job.progress = 100
+            job.error_code = None
+            job.error_detail = None
+            job.completed_at = utc_now()
+            job.result_json = {
+                "build_id": str(build.id),
+                "sandbox_mode": build.sandbox_mode,
+                "isolation_verified": build.isolation_verified,
+                "artifact_prefix": dist_prefix,
+                "duration_ms": outcome.duration_ms,
+            }
+            session.add(
+                AuditEvent(
+                    actor_user_id=owner_id,
+                    action="build.completed",
+                    resource_type="build",
+                    resource_id=build.id,
+                    metadata_json={
+                        "project_id": str(project_id),
+                        "generation_id": str(generation_id),
+                        "job_id": str(job.id),
+                        "sandbox_mode": build.sandbox_mode,
+                        "isolation_verified": build.isolation_verified,
+                        "duration_ms": outcome.duration_ms,
+                    },
+                )
+            )
+            await session.commit()
+
+        return {"status": "completed", "skipped": False, "build_id": str(build_id)}
     finally:
         await asyncio.to_thread(shutil.rmtree, work_dir, True)

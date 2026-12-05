@@ -234,19 +234,41 @@ class Build(TimestampMixin, Base):
     """Isolated container build execution record for a generation."""
 
     __tablename__ = "builds"
-    __table_args__ = (Index("ix_builds_generation_created_at", "generation_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_builds_generation_created_at", "generation_id", "created_at"),
+        Index("ix_builds_project_created_at", "project_id", "created_at"),
+    )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    project_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
     generation_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("generations.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
+    job_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("jobs.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     build_image_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    sandbox_mode: Mapped[str] = mapped_column(String(32), default="local_dev_stub", nullable=False)
+    isolation_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False, index=True)
     logs_object_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    artifact_prefix: Mapped[str | None] = mapped_column(String(512), nullable=True)
     artifact_object_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    artifact_manifest_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, nullable=False
+    )
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 

@@ -71,6 +71,7 @@ async def test_relational_models_and_constraints(db_session: AsyncSession) -> No
     await db_session.flush()
 
     build = Build(
+        project_id=project.id,
         generation_id=generation.id,
         build_image_version="node-24-v1",
         status="queued",

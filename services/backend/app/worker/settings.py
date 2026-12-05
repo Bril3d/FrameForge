@@ -17,6 +17,7 @@ from app.vision.pipeline import VisionPipeline
 from app.worker.tasks import (
     dispatch_outbox_cron,
     ping,
+    run_build_job,
     run_demo_job,
     run_generation_job,
     run_vision_analysis_job,
@@ -67,7 +68,7 @@ async def shutdown(ctx: dict[str, Any]) -> None:
 class WorkerSettings:
     """ARQ worker configuration."""
 
-    functions = [ping, run_demo_job, run_vision_analysis_job, run_generation_job]
+    functions = [ping, run_demo_job, run_vision_analysis_job, run_generation_job, run_build_job]
     cron_jobs = [
         cron(
             dispatch_outbox_cron,
