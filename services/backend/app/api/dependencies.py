@@ -1,5 +1,5 @@
 from collections.abc import AsyncIterator
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -11,6 +11,7 @@ from app.core.errors import AuthenticationError
 from app.core.logging import user_id_ctx
 from app.core.security import AuthenticatedPrincipal, JWKSVerifier
 from app.infrastructure.models import User
+from app.infrastructure.storage import ObjectStoragePort
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -42,9 +43,24 @@ async def get_db_session(request: Request) -> AsyncIterator[AsyncSession]:
         yield session
 
 
+def get_object_storage(request: Request) -> ObjectStoragePort:
+    """Resolve the configured ObjectStoragePort from app state."""
+    storage: ObjectStoragePort | None = getattr(request.app.state, "object_storage", None)
+    if storage is None:
+        raise RuntimeError("Object storage adapter is not initialized.")
+    return storage
+
+
+def get_redis_pool(request: Request) -> Any | None:
+    """Resolve the shared ARQ Redis pool (or None if temporarily unavailable)."""
+    return getattr(request.app.state, "redis_pool", None)
+
+
 SettingsDep = Annotated[Settings, Depends(get_app_settings)]
 DbSessionDep = Annotated[AsyncSession, Depends(get_db_session)]
 JwksVerifierDep = Annotated[JWKSVerifier, Depends(get_jwks_verifier)]
+ObjectStorageDep = Annotated[ObjectStoragePort, Depends(get_object_storage)]
+RedisPoolDep = Annotated[Any | None, Depends(get_redis_pool)]
 BearerCredentialsDep = Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)]
 
 

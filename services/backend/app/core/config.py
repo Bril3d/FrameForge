@@ -40,8 +40,22 @@ class Settings(BaseSettings):
     )
     redis_url: str = "redis://localhost:6379/0"
     s3_endpoint_url: str = "http://localhost:9000"
+    s3_presign_endpoint_url: str | None = None
+    s3_access_key_id: str = "frameforge_minio"
+    s3_secret_access_key: str = "frameforge_minio_dev_password"
     s3_bucket_name: str = "frameforge-dev"
     s3_region: str = "us-east-1"
+    s3_addressing_style: Literal["path", "virtual", "auto"] = "path"
+    s3_presign_upload_ttl_seconds: int = Field(default=300, ge=30, le=3600)
+    s3_presign_download_ttl_seconds: int = Field(default=300, ge=30, le=3600)
+
+    upload_max_bytes: int = Field(default=10 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024)
+    upload_max_width: int = Field(default=8192, ge=64, le=16384)
+    upload_max_height: int = Field(default=8192, ge=64, le=16384)
+    upload_max_pixels: int = Field(default=33_554_432, ge=1024, le=100_000_000)
+
+    job_max_retries: int = Field(default=2, ge=0, le=5)
+    outbox_poll_interval_seconds: int = Field(default=2, ge=1, le=60)
 
     auth_jwks_url: str = "http://127.0.0.1:3000/api/auth/jwks"
     auth_issuer: str = "http://127.0.0.1:3000"
