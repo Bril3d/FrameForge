@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     DateTime,
     ForeignKey,
     Index,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
@@ -116,14 +118,24 @@ class Asset(TimestampMixin, Base):
         index=True,
     )
     object_key: Mapped[str] = mapped_column(String(512), unique=True, nullable=False)
+    original_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
     mime_type: Mapped[str] = mapped_column(String(128), nullable=False)
     byte_size: Mapped[int] = mapped_column(BigInteger, nullable=False)
     width: Mapped[int | None] = mapped_column(Integer, nullable=True)
     height: Mapped[int | None] = mapped_column(Integer, nullable=True)
     checksum_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    normalized_object_key: Mapped[str | None] = mapped_column(
+        String(512), unique=True, nullable=True
+    )
+    normalized_mime_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    normalized_byte_size: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    color_mode: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    exif_stripped: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    orientation_normalized: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     processing_status: Mapped[str] = mapped_column(
         String(32), default="pending", nullable=False, index=True
     )
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     project: Mapped["Project"] = relationship(back_populates="assets")
 
@@ -247,6 +259,14 @@ class Job(TimestampMixin, Base):
         Index("ix_jobs_status_created_at", "status", "created_at"),
         Index("ix_jobs_owner_created_at", "owner_id", "created_at"),
         Index("ix_jobs_project_created_at", "project_id", "created_at"),
+        Index(
+            "uq_jobs_owner_type_idempotency",
+            "owner_id",
+            "job_type",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
@@ -262,14 +282,51 @@ class Job(TimestampMixin, Base):
         nullable=True,
         index=True,
     )
+    asset_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("assets.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     job_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
     status: Mapped[str] = mapped_column(String(32), default="queued", nullable=False, index=True)
     stage: Mapped[str] = mapped_column(String(64), default="created", nullable=False)
     progress: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     retries: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    max_retries: Mapped[int] = mapped_column(Integer, default=2, nullable=False)
     error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    error_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    result_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class OutboxEvent(TimestampMixin, Base):
+    """Transactional outbox record guaranteeing durable ARQ job dispatch."""
+
+    __tablename__ = "outbox_events"
+    __table_args__ = (
+        Index("ix_outbox_events_status_available_at", "status", "available_at"),
+        Index("ix_outbox_events_aggregate", "aggregate_type", "aggregate_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid4)
+    aggregate_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    aggregate_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    event_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False, index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    available_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=utc_now,
+        server_default=func.now(),
+        nullable=False,
+    )
+    dispatched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
 class AuditEvent(Base):
