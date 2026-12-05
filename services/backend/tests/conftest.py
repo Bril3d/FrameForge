@@ -72,8 +72,9 @@ async def db_engine(test_settings: Settings) -> AsyncIterator[AsyncEngine]:
         else:
             await conn.execute(
                 text(
-                    "TRUNCATE TABLE outbox_events, audit_events, evaluation_runs, "
-                    "builds, generations, analyses, jobs, assets, projects, users "
+                    "TRUNCATE TABLE workflow_checkpoint_writes, workflow_checkpoint_blobs, "
+                    "workflow_checkpoints, workflow_runs, outbox_events, audit_events, "
+                    "evaluation_runs, builds, generations, analyses, jobs, assets, projects, users "
                     "RESTART IDENTITY CASCADE"
                 )
             )
