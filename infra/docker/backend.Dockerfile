@@ -37,7 +37,10 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=services/backend/uv.lock,target=uv.lock \
     uv sync --locked --no-install-project
 
+COPY --chown=1001:1001 templates/react-page /templates/react-page
 COPY --chown=1001:1001 services/backend /app
+
+ENV REACT_TEMPLATE_DIR=/templates/react-page
 
 USER appuser
 
@@ -56,6 +59,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=services/backend/uv.lock,target=uv.lock \
     uv sync --locked --no-install-project --no-dev
 
+COPY templates/react-page /templates/react-page
 COPY services/backend /app
 
 RUN --mount=type=cache,target=/root/.cache/uv \
@@ -63,9 +67,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 FROM base AS runtime
 
-ENV PATH="/opt/venv/bin:${PATH}"
+ENV PATH="/opt/venv/bin:${PATH}" \
+    REACT_TEMPLATE_DIR=/templates/react-page
 
 COPY --from=builder --chown=1001:1001 /opt/venv /opt/venv
+COPY --from=builder --chown=1001:1001 /templates/react-page /templates/react-page
 COPY --from=builder --chown=1001:1001 /app /app
 
 USER appuser

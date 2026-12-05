@@ -91,10 +91,15 @@ services:
       AUTH_AUDIENCE: ${AUTH_AUDIENCE:-frameforge-api}
       AUTH_LEEWAY_SECONDS: ${AUTH_LEEWAY_SECONDS:-60}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://127.0.0.1:3000,http://localhost:3000}
+      GEMINI_PROVIDER: ${GEMINI_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-4-hydrogen}
+      REACT_TEMPLATE_DIR: /templates/react-page
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
       - ./services/backend:/app
+      - ./templates/react-page:/templates/react-page:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -144,8 +149,13 @@ services:
       OCR_MODEL_VERSION: ${OCR_MODEL_VERSION:-PP-OCRv6}
       OCR_LANG: ${OCR_LANG:-en}
       VISION_DETECTOR_PROVIDER: ${VISION_DETECTOR_PROVIDER:-heuristic_cv_ocr}
+      GEMINI_PROVIDER: ${GEMINI_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-4-hydrogen}
+      REACT_TEMPLATE_DIR: /templates/react-page
     volumes:
       - ./services/backend:/app
+      - ./templates/react-page:/templates/react-page:ro
       - paddlex_cache:/home/appuser/.paddlex
     depends_on:
       postgres:

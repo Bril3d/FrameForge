@@ -63,6 +63,17 @@ class Settings(BaseSettings):
     vision_detector_provider: Literal["heuristic_cv_ocr", "custom_yolo"] = "heuristic_cv_ocr"
     vision_yolo_checkpoint_path: str | None = None
 
+    gemini_provider: Literal["gemini", "fake"] = "gemini"
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-4-hydrogen"
+    gemini_temperature: float | None = Field(default=None, ge=0.0, le=2.0)
+    gemini_thinking_level: Literal["low", "medium", "high"] = "medium"
+    gemini_max_output_tokens: int = Field(default=32768, ge=1024, le=65536)
+    gemini_max_input_image_bytes: int = Field(default=5 * 1024 * 1024, ge=1024, le=20 * 1024 * 1024)
+    gemini_timeout_seconds: float = Field(default=60.0, gt=1.0, le=300.0)
+    gemini_max_repair_iterations: int = Field(default=2, ge=0, le=2)
+    react_template_dir: str | None = None
+
     auth_jwks_url: str = "http://127.0.0.1:3000/api/auth/jwks"
     auth_issuer: str = "http://127.0.0.1:3000"
     auth_audience: str = "frameforge-api"
