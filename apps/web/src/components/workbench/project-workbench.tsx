@@ -3,7 +3,6 @@
 import {
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
   useTransition,
@@ -14,39 +13,35 @@ import {
   AlertCircle,
   ArrowLeft,
   CheckCircle2,
-  Eye,
-  EyeOff,
   FileWarning,
   ImageUp,
   Layers,
   Loader2,
   Play,
   RotateCcw,
+  ShieldCheck,
   Trash2,
+  UploadCloud,
 } from "lucide-react";
 
-import type { ProjectResponse } from "@frameforge/api-client";
+import type {
+  AssetResponse,
+  JobResponse,
+  ProjectResponse,
+  UploadIntentResponse,
+} from "@frameforge/api-client";
 
 import { updateProjectStatusAction } from "@/app/actions/projects";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  mockAnalysisAdapter,
-  PIPELINE_STAGES,
+  DEMO_PIPELINE_STAGES,
   validateRasterImageFile,
-  type MockAnalysisResult,
-  type MockJobStatus,
   type ValidatedImageMeta,
-} from "@/lib/adapters/mock-analysis-adapter";
+} from "@/lib/validation/raster-image";
 
-interface ActiveMockJob {
-  jobId: string;
-  objectKey: string;
-  startedAtMs: number;
-  simulateFailure: boolean;
-}
-
-type WorkbenchTab = "preview" | "observations";
+type WorkbenchTab = "preview" | "details";
+type UploadPhase = "idle" | "issuing_intent" | "putting_object" | "verifying_asset";
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -54,26 +49,50 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
+function getStageIndex(stage: string): number {
+  const idx = DEMO_PIPELINE_STAGES.findIndex((item) => item.key === stage);
+  return idx;
+}
+
 export function ProjectWorkbench({
   initialProject,
+  initialAssets,
+  initialJobs,
 }: {
   initialProject: ProjectResponse;
+  initialAssets: AssetResponse[];
+  initialJobs: JobResponse[];
 }) {
   const [project, setProject] = useState<ProjectResponse>(initialProject);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [isUpdatingStatus, startStatusTransition] = useTransition();
 
-  const [selectedAsset, setSelectedAsset] = useState<ValidatedImageMeta | null>(
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [localPreview, setLocalPreview] = useState<ValidatedImageMeta | null>(
     null,
   );
+  const [persistedAsset, setPersistedAsset] = useState<AssetResponse | null>(
+    () => initialAssets.find((item) => item.processing_status === "ready") ?? initialAssets[0] ?? null,
+  );
+
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploadPhase, setUploadPhase] = useState<UploadPhase>("idle");
   const [isDragging, setIsDragging] = useState(false);
   const [isValidatingFile, setIsValidatingFile] = useState(false);
 
-  const [activeJob, setActiveJob] = useState<ActiveMockJob | null>(null);
-  const [simulateFailure, setSimulateFailure] = useState(false);
+  const [activeJobId, setActiveJobId] = useState<string | null>(
+    initialJobs[0]?.id ?? null,
+  );
+  const [initialJobSnapshot, setInitialJobSnapshot] = useState<
+    JobResponse | undefined
+  >(initialJobs[0]);
+  const [jobTriggerError, setJobTriggerError] = useState<string | null>(null);
+  const [isEnqueueingJob, setIsEnqueueingJob] = useState(false);
+  const [simulateTransientFailure, setSimulateTransientFailure] =
+    useState(false);
+
   const [activeTab, setActiveTab] = useState<WorkbenchTab>("preview");
-  const [showRegionOverlay, setShowRegionOverlay] = useState(true);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewUrlRef = useRef<string | null>(null);
@@ -87,14 +106,15 @@ export function ProjectWorkbench({
     };
   }, []);
 
-  const clearSelectedAsset = useCallback(() => {
+  const clearSelectedFile = useCallback(() => {
     if (previewUrlRef.current) {
       URL.revokeObjectURL(previewUrlRef.current);
       previewUrlRef.current = null;
     }
-    setSelectedAsset(null);
-    setActiveJob(null);
+    setSelectedFile(null);
+    setLocalPreview(null);
     setValidationError(null);
+    setUploadError(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -104,7 +124,7 @@ export function ProjectWorkbench({
     if (!file) return;
     setIsValidatingFile(true);
     setValidationError(null);
-    setActiveJob(null);
+    setUploadError(null);
 
     const result = await validateRasterImageFile(file);
     setIsValidatingFile(false);
@@ -118,66 +138,147 @@ export function ProjectWorkbench({
       URL.revokeObjectURL(previewUrlRef.current);
     }
     previewUrlRef.current = result.meta.previewUrl;
-    setSelectedAsset(result.meta);
+    setSelectedFile(file);
+    setLocalPreview(result.meta);
     setActiveTab("preview");
   }, []);
 
-  const jobQuery = useQuery<MockJobStatus>({
-    queryKey: [
-      "mock-analysis-job",
-      project.id,
-      activeJob?.jobId ?? null,
-      activeJob?.startedAtMs ?? null,
-      activeJob?.simulateFailure ?? false,
-    ],
-    enabled: activeJob !== null,
+  const jobQuery = useQuery<JobResponse>({
+    queryKey: ["frameforge-job", activeJobId],
+    enabled: activeJobId !== null,
+    initialData:
+      initialJobSnapshot && initialJobSnapshot.id === activeJobId
+        ? initialJobSnapshot
+        : undefined,
     queryFn: async () => {
-      if (!activeJob) {
-        throw new Error("No active mock job");
-      }
-      return mockAnalysisAdapter.pollMockJob({
-        jobId: activeJob.jobId,
-        projectId: project.id,
-        startedAtMs: activeJob.startedAtMs,
-        simulateFailure: activeJob.simulateFailure,
+      const response = await fetch(`/api/jobs/${activeJobId}`, {
+        cache: "no-store",
       });
+      const body = (await response.json()) as JobResponse & { detail?: string };
+      if (!response.ok) {
+        throw new Error(body.detail ?? "Unable to poll job status.");
+      }
+      return body;
     },
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       if (status === "completed" || status === "failed") {
         return false;
       }
-      return 200;
+      return 350;
     },
   });
 
-  const analysisResult: MockAnalysisResult | null = useMemo(() => {
-    if (!selectedAsset || jobQuery.data?.status !== "completed") {
-      return null;
+  async function enqueueDemoJob(
+    assetId: string | null,
+    forceFailures?: number,
+  ) {
+    setJobTriggerError(null);
+    setInitialJobSnapshot(undefined);
+    setActiveJobId(null);
+    setIsEnqueueingJob(true);
+    try {
+      const failures = forceFailures ?? (simulateTransientFailure ? 1 : 0);
+      const idempotencyKey = `demo-${project.id}-${assetId ?? "none"}-${failures}-${Date.now()}`;
+      const response = await fetch(`/api/projects/${project.id}/jobs/demo`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Idempotency-Key": idempotencyKey,
+        },
+        body: JSON.stringify({
+          assetId,
+          simulateFailures: failures,
+          stepDelayMs: 250,
+        }),
+      });
+      const body = (await response.json()) as JobResponse & { detail?: string };
+      if (!response.ok) {
+        setJobTriggerError(body.detail ?? "Unable to enqueue background job.");
+        return;
+      }
+      setInitialJobSnapshot(body);
+      setActiveJobId(body.id);
+    } catch {
+      setJobTriggerError("Network error while creating durable job.");
+    } finally {
+      setIsEnqueueingJob(false);
     }
-    return mockAnalysisAdapter.buildMockAnalysis({
-      projectId: project.id,
-      asset: selectedAsset,
-    });
-  }, [project.id, selectedAsset, jobQuery.data?.status]);
+  }
 
-  async function handleStartMockAnalysis(forceFailure?: boolean) {
-    if (!selectedAsset) return;
-    if (forceFailure !== undefined) {
-      setSimulateFailure(forceFailure);
+  async function handleUploadAndVerify(startJobAfter: boolean) {
+    if (!selectedFile || !localPreview) return;
+    setUploadError(null);
+    setJobTriggerError(null);
+
+    try {
+      setUploadPhase("issuing_intent");
+      const intentRes = await fetch(
+        `/api/projects/${project.id}/upload-intents`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            filename: localPreview.fileName,
+            contentType: localPreview.mimeType,
+            byteSize: localPreview.byteSize,
+          }),
+        },
+      );
+      const intentBody = (await intentRes.json()) as UploadIntentResponse & {
+        detail?: string;
+      };
+      if (!intentRes.ok) {
+        setUploadError(intentBody.detail ?? "Failed to issue upload URL.");
+        setUploadPhase("idle");
+        return;
+      }
+
+      setUploadPhase("putting_object");
+      const putRes = await fetch(intentBody.upload_url, {
+        method: "PUT",
+        headers: intentBody.required_headers,
+        body: selectedFile,
+      });
+      if (!putRes.ok) {
+        setUploadError(
+          `Direct object-storage upload failed (HTTP ${putRes.status}).`,
+        );
+        setUploadPhase("idle");
+        return;
+      }
+
+      setUploadPhase("verifying_asset");
+      const completeRes = await fetch(
+        `/api/assets/${intentBody.asset_id}/complete`,
+        {
+          method: "POST",
+        },
+      );
+      const assetBody = (await completeRes.json()) as AssetResponse & {
+        detail?: string;
+      };
+      if (!completeRes.ok) {
+        setUploadError(
+          assetBody.detail ?? "Server image decoding and normalization failed.",
+        );
+        setUploadPhase("idle");
+        return;
+      }
+
+      setPersistedAsset(assetBody);
+      clearSelectedFile();
+      setUploadPhase("idle");
+
+      if (startJobAfter) {
+        await enqueueDemoJob(assetBody.id);
+      }
+    } catch {
+      setUploadError(
+        "Upload interrupted before completion. Check object storage availability and try again.",
+      );
+      setUploadPhase("idle");
     }
-    const shouldFail = forceFailure ?? simulateFailure;
-    const started = await mockAnalysisAdapter.startMockPipeline({
-      projectId: project.id,
-      asset: selectedAsset,
-      simulateFailure: shouldFail,
-    });
-    setActiveJob({
-      jobId: started.jobId,
-      objectKey: started.objectKey,
-      startedAtMs: Date.now(),
-      simulateFailure: started.simulateFailure,
-    });
   }
 
   function handleStatusChange(nextStatus: string) {
@@ -195,13 +296,24 @@ export function ProjectWorkbench({
   function handleTabKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
     if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
       event.preventDefault();
-      setActiveTab((prev) =>
-        prev === "preview" ? "observations" : "preview",
-      );
+      setActiveTab((prev) => (prev === "preview" ? "details" : "preview"));
     }
   }
 
   const jobStatus = jobQuery.data;
+  const activeStageIndex = jobStatus ? getStageIndex(jobStatus.stage) : -1;
+  const previewSrc =
+    localPreview?.previewUrl ?? persistedAsset?.preview_url ?? null;
+  const previewAlt = localPreview
+    ? `Staged local screenshot ${localPreview.fileName}`
+    : persistedAsset
+      ? `Normalized screenshot ${persistedAsset.original_filename ?? persistedAsset.id}`
+      : "";
+  const isUploading = uploadPhase !== "idle";
+  const isJobRunning =
+    jobStatus?.status === "queued" ||
+    jobStatus?.status === "running" ||
+    jobStatus?.status === "retrying";
 
   return (
     <main
@@ -222,7 +334,9 @@ export function ProjectWorkbench({
             <h1 className="truncate text-2xl font-semibold tracking-tight text-foreground">
               {project.name}
             </h1>
-            <Badge variant={project.status === "active" ? "default" : "secondary"}>
+            <Badge
+              variant={project.status === "active" ? "default" : "secondary"}
+            >
               {project.status}
             </Badge>
           </div>
@@ -268,33 +382,37 @@ export function ProjectWorkbench({
         </p>
       ) : null}
 
-      {/* Explicit mock boundary notice */}
+      {/* Phase 4 architecture notice */}
       <aside
-        aria-label="Phase 3 integration boundary"
-        className="mt-5 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-signal/25 bg-accent/60 px-4 py-3 text-xs text-foreground"
+        aria-label="Phase 4 pipeline scope"
+        className="mt-5 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-verified/30 bg-card px-4 py-3 text-xs text-foreground"
       >
         <div className="space-y-0.5">
-          <p className="font-semibold text-accent-foreground">
-            Phase 3 Mock Boundary Active
+          <p className="flex items-center gap-1.5 font-semibold text-foreground">
+            <ShieldCheck
+              className="size-4 text-verified"
+              aria-hidden="true"
+            />
+            Phase 4 Storage & Durable Queue Active
           </p>
           <p className="text-muted-foreground">
-            Project metadata is persisted via FastAPI PostgreSQL endpoints.
-            Screenshot storage intents, background worker jobs, and vision
-            observations are simulated locally by{" "}
-            <code className="rounded bg-card px-1 py-0.5 font-mono text-[11px]">
-              mock-analysis-adapter.ts
-            </code>{" "}
-            until Phases 4–5.
+            Uploads use short-lived presigned S3/MinIO PUT URLs, server-side
+            Pillow decode &amp; EXIF stripping, SHA-256 checksums, PostgreSQL
+            transactional outbox events, and live ARQ worker job polling. OCR,
+            region detection, and Gemini code generation arrive in Phases 5–6.
           </p>
         </div>
-        <Badge variant="outline" className="border-signal/40 bg-card text-accent-foreground">
-          Mocked analysis
+        <Badge
+          variant="outline"
+          className="border-verified/40 bg-background text-verified"
+        >
+          MinIO + ARQ live
         </Badge>
       </aside>
 
       {/* Two-column workbench */}
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(320px,400px)_1fr] lg:items-start">
-        {/* Left rail: upload & job stages */}
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(320px,420px)_1fr] lg:items-start">
+        {/* Left rail: upload & real job queue */}
         <div className="space-y-6">
           <section
             aria-label="Screenshot intake"
@@ -336,7 +454,7 @@ export function ProjectWorkbench({
                   void handleFile(pastedFile);
                 }
               }}
-              className={`mt-3 flex cursor-pointer flex-col items-center justify-center rounded-md border-2 border-dashed px-4 py-8 text-center transition-colors ${
+              className={`mt-3 flex cursor-pointer flex-col items-center justify-center rounded-md border-2 border-dashed px-4 py-7 text-center transition-colors ${
                 isDragging
                   ? "border-signal bg-accent/60"
                   : "border-border bg-background/60 hover:border-signal/60 hover:bg-muted/40"
@@ -348,12 +466,12 @@ export function ProjectWorkbench({
               />
               <p className="mt-2.5 text-sm font-medium text-foreground">
                 {isValidatingFile
-                  ? "Decoding raster image..."
+                  ? "Preflighting raster image..."
                   : "Drop screenshot or browse files"}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Supports desktop or mobile captures. SVG and animated GIF are
-                blocked.
+                Direct presigned upload to MinIO with server EXIF stripping and
+                SHA-256 verification.
               </p>
               <input
                 ref={fileInputRef}
@@ -365,90 +483,143 @@ export function ProjectWorkbench({
               />
             </div>
 
-            {validationError ? (
+            {validationError || uploadError ? (
               <div
                 role="alert"
                 className="mt-3 flex items-start gap-2 rounded-md border border-destructive/35 bg-destructive/10 px-3 py-2.5 text-xs text-destructive"
               >
-                <FileWarning className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <FileWarning
+                  className="mt-0.5 size-4 shrink-0"
+                  aria-hidden="true"
+                />
                 <div>
                   <p className="font-medium">Upload rejected</p>
-                  <p className="mt-0.5">{validationError}</p>
+                  <p className="mt-0.5">{validationError ?? uploadError}</p>
                 </div>
               </div>
             ) : null}
 
-            {selectedAsset ? (
+            {localPreview ? (
               <div className="mt-4 space-y-3 rounded-md border border-border bg-background p-3.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate text-xs font-medium text-foreground">
-                      {selectedAsset.fileName}
+                      {localPreview.fileName}
                     </p>
                     <p className="mt-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
-                      {selectedAsset.width}×{selectedAsset.height}px ·{" "}
-                      {formatBytes(selectedAsset.byteSize)} ·{" "}
-                      {selectedAsset.mimeType}
+                      {localPreview.width}×{localPreview.height}px ·{" "}
+                      {formatBytes(localPreview.byteSize)} ·{" "}
+                      {localPreview.mimeType}
                     </p>
                   </div>
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-xs"
+                    disabled={isUploading}
                     aria-label="Clear selected screenshot"
-                    onClick={clearSelectedAsset}
+                    onClick={clearSelectedFile}
                   >
                     <Trash2 className="size-3.5" aria-hidden="true" />
                   </Button>
                 </div>
 
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={isUploading || isEnqueueingJob}
+                  onClick={() => void handleUploadAndVerify(true)}
+                  className="w-full gap-1.5"
+                >
+                  {isUploading ? (
+                    <>
+                      <Loader2
+                        className="size-3.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                      {uploadPhase === "issuing_intent"
+                        ? "Requesting presigned URL..."
+                        : uploadPhase === "putting_object"
+                          ? "Uploading to MinIO..."
+                          : "Decoding & normalizing..."}
+                    </>
+                  ) : (
+                    <>
+                      <UploadCloud className="size-3.5" aria-hidden="true" />
+                      Upload &amp; run demo job
+                    </>
+                  )}
+                </Button>
+              </div>
+            ) : null}
+
+            {persistedAsset && !localPreview ? (
+              <div className="mt-4 space-y-3 rounded-md border border-border bg-background p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-medium text-foreground">
+                      {persistedAsset.original_filename ?? "Normalized asset"}
+                    </p>
+                    <p className="mt-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+                      {persistedAsset.width}×{persistedAsset.height}px ·{" "}
+                      {formatBytes(
+                        persistedAsset.normalized_byte_size ??
+                          persistedAsset.byte_size,
+                      )}{" "}
+                      · {persistedAsset.normalized_mime_type ?? persistedAsset.mime_type}
+                    </p>
+                  </div>
+                  <Badge variant="outline" className="text-[10px]">
+                    {persistedAsset.processing_status}
+                  </Badge>
+                </div>
+
                 <label className="flex items-center gap-2 text-xs text-muted-foreground">
                   <input
                     type="checkbox"
-                    checked={simulateFailure}
-                    onChange={(event) => setSimulateFailure(event.target.checked)}
+                    checked={simulateTransientFailure}
+                    onChange={(event) =>
+                      setSimulateTransientFailure(event.target.checked)
+                    }
                     className="size-3.5 rounded border-input accent-signal"
                   />
-                  Simulate stage failure (error-state check)
+                  Simulate transient failure (tests bounded ARQ retry)
                 </label>
 
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    disabled={
-                      jobStatus?.status === "queued" ||
-                      jobStatus?.status === "running"
-                    }
-                    onClick={() => void handleStartMockAnalysis()}
-                    className="flex-1 gap-1.5"
-                  >
-                    {jobStatus?.status === "queued" ||
-                    jobStatus?.status === "running" ? (
-                      <>
-                        <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                        Analyzing...
-                      </>
-                    ) : (
-                      <>
-                        <Play className="size-3.5" aria-hidden="true" />
-                        Run mocked analysis
-                      </>
-                    )}
-                  </Button>
-                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={isEnqueueingJob || isJobRunning}
+                  onClick={() => void enqueueDemoJob(persistedAsset.id)}
+                  className="w-full gap-1.5"
+                >
+                  {isEnqueueingJob || isJobRunning ? (
+                    <>
+                      <Loader2
+                        className="size-3.5 animate-spin"
+                        aria-hidden="true"
+                      />
+                      Running ARQ job...
+                    </>
+                  ) : (
+                    <>
+                      <Play className="size-3.5" aria-hidden="true" />
+                      Run demo queue job
+                    </>
+                  )}
+                </Button>
               </div>
             ) : null}
           </section>
 
-          {/* Job progress */}
+          {/* Durable job progress */}
           <section
-            aria-label="Pipeline progress"
+            aria-label="Job queue lifecycle"
             className="rounded-lg border border-border bg-card p-5"
           >
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-card-foreground">
-                Pipeline stages
+                Durable job lifecycle
               </h2>
               {jobStatus ? (
                 <Badge
@@ -471,7 +642,7 @@ export function ProjectWorkbench({
 
             <div
               role="progressbar"
-              aria-label="Analysis job progress"
+              aria-label="Background job progress"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={jobStatus?.progress ?? 0}
@@ -490,17 +661,21 @@ export function ProjectWorkbench({
             </div>
 
             <ol className="mt-4 space-y-2.5" aria-live="polite">
-              {PIPELINE_STAGES.map((stage, index) => {
+              {DEMO_PIPELINE_STAGES.map((stage, index) => {
                 const isCompleted =
-                  jobStatus?.completedStages.includes(stage.key) ?? false;
-                const isActive =
-                  jobStatus &&
-                  (jobStatus.status === "queued" ||
-                    jobStatus.status === "running") &&
-                  jobStatus.currentStage === stage.key;
+                  jobStatus?.status === "completed" ||
+                  (activeStageIndex > index && jobStatus?.status !== "failed");
                 const isFailed =
                   jobStatus?.status === "failed" &&
-                  jobStatus.currentStage === stage.key;
+                  (activeStageIndex === index ||
+                    (activeStageIndex === -1 && index === 0));
+                const isActive =
+                  !isCompleted &&
+                  !isFailed &&
+                  jobStatus !== undefined &&
+                  (activeStageIndex === index ||
+                    (jobStatus.status === "retrying" &&
+                      index === Math.max(0, activeStageIndex)));
 
                 return (
                   <li
@@ -550,29 +725,51 @@ export function ProjectWorkbench({
               })}
             </ol>
 
+            {jobTriggerError ? (
+              <p
+                role="alert"
+                className="mt-4 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
+              >
+                {jobTriggerError}
+              </p>
+            ) : null}
+
+            {jobStatus?.status === "retrying" ? (
+              <p
+                role="status"
+                className="mt-4 rounded-md border border-signal/30 bg-accent/60 p-3 text-xs text-foreground"
+              >
+                Retry {jobStatus.retries}/{jobStatus.max_retries} scheduled (
+                <span className="font-mono">{jobStatus.error_code}</span>).
+                Worker will resume shortly.
+              </p>
+            ) : null}
+
             {jobStatus?.status === "failed" ? (
               <div
                 role="alert"
                 className="mt-4 space-y-2 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
               >
-                <p className="font-semibold">{jobStatus.errorCode}</p>
-                <p>{jobStatus.errorDetail}</p>
+                <p className="font-semibold">{jobStatus.error_code}</p>
+                <p>{jobStatus.error_detail}</p>
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => void handleStartMockAnalysis(false)}
+                  onClick={() =>
+                    void enqueueDemoJob(persistedAsset?.id ?? null, 0)
+                  }
                   className="gap-1.5 bg-card text-foreground"
                 >
                   <RotateCcw className="size-3.5" aria-hidden="true" />
-                  Retry without failure
+                  Retry clean job
                 </Button>
               </div>
             ) : null}
           </section>
         </div>
 
-        {/* Right workspace: image preview & mocked analysis inspection */}
+        {/* Right workspace: preview & persisted asset/job inspector */}
         <section
           aria-label="Inspection workspace"
           className="min-w-0 rounded-lg border border-border bg-card"
@@ -602,41 +799,19 @@ export function ProjectWorkbench({
               <button
                 type="button"
                 role="tab"
-                id="tab-observations"
-                aria-selected={activeTab === "observations"}
-                aria-controls="panel-observations"
-                onClick={() => setActiveTab("observations")}
+                id="tab-details"
+                aria-selected={activeTab === "details"}
+                aria-controls="panel-details"
+                onClick={() => setActiveTab("details")}
                 className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                  activeTab === "observations"
+                  activeTab === "details"
                     ? "bg-primary text-primary-foreground"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 }`}
               >
-                Analysis observations (mocked)
+                Asset &amp; queue inspector
               </button>
             </div>
-
-            {analysisResult && activeTab === "preview" ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setShowRegionOverlay((prev) => !prev)}
-                className="gap-1.5"
-              >
-                {showRegionOverlay ? (
-                  <>
-                    <EyeOff className="size-3.5" aria-hidden="true" />
-                    Hide regions
-                  </>
-                ) : (
-                  <>
-                    <Eye className="size-3.5" aria-hidden="true" />
-                    Show regions
-                  </>
-                )}
-              </Button>
-            ) : null}
           </div>
 
           {activeTab === "preview" ? (
@@ -646,7 +821,7 @@ export function ProjectWorkbench({
               aria-labelledby="tab-preview"
               className="p-4 sm:p-6"
             >
-              {!selectedAsset ? (
+              {!previewSrc ? (
                 <div className="flex min-h-[360px] flex-col items-center justify-center rounded-md border border-dashed border-border bg-background/60 px-6 py-12 text-center">
                   <Layers
                     className="size-8 text-muted-foreground"
@@ -656,9 +831,9 @@ export function ProjectWorkbench({
                     No screenshot loaded
                   </h3>
                   <p className="mt-1 max-w-sm text-xs text-muted-foreground">
-                    Upload a PNG, JPEG, or WebP UI reference in the intake panel
-                    to inspect its decoded resolution and run mocked layout
-                    analysis.
+                    Drop a PNG, JPEG, or WebP screenshot in the intake panel to
+                    upload directly to MinIO, strip EXIF metadata, and inspect
+                    the normalized image.
                   </p>
                 </div>
               ) : (
@@ -666,39 +841,24 @@ export function ProjectWorkbench({
                   <div className="relative mx-auto w-fit overflow-hidden rounded-md border border-border bg-background">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={selectedAsset.previewUrl}
-                      alt={`Uploaded UI screenshot ${selectedAsset.fileName}`}
+                      src={previewSrc}
+                      alt={previewAlt}
                       className="block max-h-[540px] w-auto max-w-full object-contain"
                     />
-                    {analysisResult && showRegionOverlay ? (
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-0"
-                      >
-                        {analysisResult.detectedRegions.map((region) => (
-                          <div
-                            key={region.id}
-                            style={{
-                              left: `${region.bboxNormalized.x * 100}%`,
-                              top: `${region.bboxNormalized.y * 100}%`,
-                              width: `${region.bboxNormalized.w * 100}%`,
-                              height: `${region.bboxNormalized.h * 100}%`,
-                            }}
-                            className="absolute border-2 border-signal bg-signal/10"
-                          >
-                            <span className="inline-block bg-signal px-1.5 py-0.5 font-mono text-[10px] font-medium text-signal-foreground">
-                              {region.componentCandidate}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : null}
                   </div>
 
-                  {activeJob ? (
-                    <p className="font-mono text-[11px] text-muted-foreground">
-                      Mock object key: {activeJob.objectKey}
-                    </p>
+                  {persistedAsset ? (
+                    <div className="grid gap-2 rounded-md border border-border bg-background p-3 font-mono text-[11px] text-muted-foreground sm:grid-cols-2">
+                      <p className="truncate">
+                        Raw key: {persistedAsset.object_key}
+                      </p>
+                      <p className="truncate">
+                        Normalized key: {persistedAsset.normalized_object_key}
+                      </p>
+                      <p className="truncate sm:col-span-2">
+                        SHA-256: {persistedAsset.checksum_sha256}
+                      </p>
+                    </div>
                   ) : null}
                 </div>
               )}
@@ -706,152 +866,104 @@ export function ProjectWorkbench({
           ) : (
             <div
               role="tabpanel"
-              id="panel-observations"
-              aria-labelledby="tab-observations"
+              id="panel-details"
+              aria-labelledby="tab-details"
               className="p-4 sm:p-6"
             >
-              {!analysisResult ? (
+              {!persistedAsset && !jobStatus ? (
                 <div className="flex min-h-[360px] flex-col items-center justify-center rounded-md border border-dashed border-border bg-background/60 px-6 py-12 text-center">
                   <p className="text-sm font-medium text-foreground">
-                    Analysis observations not generated yet
+                    No persisted asset or job record yet
                   </p>
                   <p className="mt-1 max-w-md text-xs text-muted-foreground">
-                    Upload a valid screenshot and click{" "}
-                    <span className="font-medium text-foreground">
-                      Run mocked analysis
-                    </span>{" "}
-                    to inspect simulated OCR blocks and component region
-                    candidates.
+                    Upload a screenshot and start the demo job to inspect the
+                    server-verified PNG attributes, SHA-256 checksum, and ARQ
+                    execution state.
                   </p>
                 </div>
               ) : (
                 <div className="space-y-6">
-                  <div className="grid gap-3 sm:grid-cols-4">
-                    <div className="rounded-md border border-border bg-background p-3">
-                      <p className="text-[11px] text-muted-foreground">
-                        Orientation
-                      </p>
-                      <p className="mt-1 font-mono text-sm font-medium text-foreground">
-                        {analysisResult.orientation}
-                      </p>
-                    </div>
-                    <div className="rounded-md border border-border bg-background p-3">
-                      <p className="text-[11px] text-muted-foreground">
-                        Dimensions
-                      </p>
-                      <p className="mt-1 font-mono text-sm font-medium tabular-nums text-foreground">
-                        {analysisResult.imageDimensions.width}×
-                        {analysisResult.imageDimensions.height}
-                      </p>
-                    </div>
-                    <div className="rounded-md border border-border bg-background p-3">
-                      <p className="text-[11px] text-muted-foreground">
-                        Est. grid columns
-                      </p>
-                      <p className="mt-1 font-mono text-sm font-medium tabular-nums text-foreground">
-                        {analysisResult.layoutObservations.gridColumnsEstimate}
-                      </p>
-                    </div>
-                    <div className="rounded-md border border-border bg-background p-3">
-                      <p className="text-[11px] text-muted-foreground">
-                        Primary axis
-                      </p>
-                      <p className="mt-1 font-mono text-sm font-medium text-foreground">
-                        {analysisResult.layoutObservations.primaryAxis}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div>
-                    <h3 className="text-xs font-semibold text-foreground">
-                      Detected UI region candidates (mocked)
-                    </h3>
-                    <div className="mt-2 rounded-md border border-border">
-                      <div className="hidden overflow-x-auto sm:block">
-                        <table className="w-full text-left text-xs">
-                          <thead className="border-b border-border bg-muted/60 text-muted-foreground">
-                            <tr>
-                              <th className="px-3 py-2 font-medium">Component</th>
-                              <th className="px-3 py-2 font-medium">Region</th>
-                              <th className="px-3 py-2 font-medium">Normalized box</th>
-                              <th className="px-3 py-2 text-right font-medium">
-                                Confidence
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-border">
-                            {analysisResult.detectedRegions.map((region) => (
-                              <tr key={region.id}>
-                                <td className="px-3 py-2 font-mono font-medium text-foreground">
-                                  {region.componentCandidate}
-                                </td>
-                                <td className="px-3 py-2 text-muted-foreground">
-                                  {region.label}
-                                </td>
-                                <td className="px-3 py-2 font-mono text-[11px] tabular-nums text-muted-foreground">
-                                  ({region.bboxNormalized.x.toFixed(2)},{" "}
-                                  {region.bboxNormalized.y.toFixed(2)},{" "}
-                                  {region.bboxNormalized.w.toFixed(2)},{" "}
-                                  {region.bboxNormalized.h.toFixed(2)})
-                                </td>
-                                <td className="px-3 py-2 text-right font-mono tabular-nums text-foreground">
-                                  {(region.confidence * 100).toFixed(0)}%
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                  {persistedAsset ? (
+                    <div className="space-y-3">
+                      <h3 className="text-xs font-semibold text-foreground">
+                        Server-normalized asset record
+                      </h3>
+                      <div className="grid gap-3 sm:grid-cols-4">
+                        <div className="rounded-md border border-border bg-background p-3">
+                          <p className="text-[11px] text-muted-foreground">
+                            Dimensions
+                          </p>
+                          <p className="mt-1 font-mono text-sm font-medium tabular-nums text-foreground">
+                            {persistedAsset.width}×{persistedAsset.height}
+                          </p>
+                        </div>
+                        <div className="rounded-md border border-border bg-background p-3">
+                          <p className="text-[11px] text-muted-foreground">
+                            Color mode
+                          </p>
+                          <p className="mt-1 font-mono text-sm font-medium text-foreground">
+                            {persistedAsset.color_mode ?? "RGB"}
+                          </p>
+                        </div>
+                        <div className="rounded-md border border-border bg-background p-3">
+                          <p className="text-[11px] text-muted-foreground">
+                            EXIF stripped
+                          </p>
+                          <p className="mt-1 font-mono text-sm font-medium text-foreground">
+                            {persistedAsset.exif_stripped ? "yes" : "no"}
+                          </p>
+                        </div>
+                        <div className="rounded-md border border-border bg-background p-3">
+                          <p className="text-[11px] text-muted-foreground">
+                            Orientation fixed
+                          </p>
+                          <p className="mt-1 font-mono text-sm font-medium text-foreground">
+                            {persistedAsset.orientation_normalized
+                              ? "yes"
+                              : "no change"}
+                          </p>
+                        </div>
                       </div>
-                      <ul className="divide-y divide-border sm:hidden">
-                        {analysisResult.detectedRegions.map((region) => (
-                          <li key={region.id} className="space-y-1 p-3 text-xs">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-mono font-medium text-foreground">
-                                {region.componentCandidate}
-                              </span>
-                              <span className="font-mono tabular-nums text-foreground">
-                                {(region.confidence * 100).toFixed(0)}%
-                              </span>
-                            </div>
-                            <p className="text-muted-foreground">{region.label}</p>
-                            <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                              ({region.bboxNormalized.x.toFixed(2)},{" "}
-                              {region.bboxNormalized.y.toFixed(2)},{" "}
-                              {region.bboxNormalized.w.toFixed(2)},{" "}
-                              {region.bboxNormalized.h.toFixed(2)})
-                            </p>
-                          </li>
-                        ))}
-                      </ul>
                     </div>
-                  </div>
+                  ) : null}
 
-                  <div>
-                    <h3 className="text-xs font-semibold text-foreground">
-                      OCR reading-order blocks (mocked)
-                    </h3>
-                    <ul className="mt-2 divide-y divide-border rounded-md border border-border">
-                      {analysisResult.ocrBlocks.map((block) => (
-                        <li
-                          key={block.id}
-                          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs"
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <span className="inline-flex size-5 items-center justify-center rounded bg-muted font-mono text-[11px] font-medium text-foreground">
-                              {block.readingOrder}
-                            </span>
-                            <span className="text-foreground">{block.text}</span>
-                          </div>
-                          <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                            conf {(block.confidence * 100).toFixed(0)}%
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                  {jobStatus ? (
+                    <div className="space-y-3">
+                      <h3 className="text-xs font-semibold text-foreground">
+                        Persisted job state
+                      </h3>
+                      <dl className="grid gap-3 rounded-md border border-border bg-background p-4 text-xs sm:grid-cols-3">
+                        <div>
+                          <dt className="text-[11px] text-muted-foreground">
+                            Job ID
+                          </dt>
+                          <dd className="mt-1 truncate font-mono text-foreground">
+                            {jobStatus.id}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[11px] text-muted-foreground">
+                            Stage &amp; progress
+                          </dt>
+                          <dd className="mt-1 font-mono text-foreground">
+                            {jobStatus.stage} ({jobStatus.progress}%)
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-[11px] text-muted-foreground">
+                            Retries
+                          </dt>
+                          <dd className="mt-1 font-mono tabular-nums text-foreground">
+                            {jobStatus.retries} / {jobStatus.max_retries}
+                          </dd>
+                        </div>
+                      </dl>
+                    </div>
+                  ) : null}
 
                   <p className="text-[11px] text-muted-foreground">
-                    {analysisResult.mockBoundaryNotice}
+                    Vision OCR, UI element detection, and Gemini DesignSpec
+                    synthesis are intentionally deferred to Phases 5–6.
                   </p>
                 </div>
               )}
