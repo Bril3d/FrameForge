@@ -38,6 +38,17 @@ FrameForge AI follows a **modular monolith + asynchronous worker** architecture 
   - Raster intake validation (`validateRasterImageFile`) verifies PNG/JPEG/WebP MIME type, <= 10 MiB byte size, and client-decoded dimensions (`<= 8192px`), rejecting SVG/GIF/empty/oversized files.
   - Because presigned uploads, vision extraction, and job orchestration endpoints are not yet implemented in the backend, upload/analysis/polling calls run strictly behind `UploadAndAnalysisPort` (`mockAnalysisAdapter`), surfacing an explicit Phase 3 mock boundary indicator and bounded retry simulation without silently faking persistence.
 
+## Phase 4 Object Storage, Image Intake & Durable Async Jobs
+
+- **Object Storage Abstraction (`services/backend/app/infrastructure/storage.py`)**: `ObjectStoragePort` implemented by `S3ObjectStorage` (Boto3 SigV4, configurable path/virtual addressing for MinIO locally and Cloudflare R2 in production). Uses separate raw (`uploads/...`) and normalized (`normalized/...`) object-key prefixes validated by `validate_object_key`.
+- **Streaming Raster Intake & Normalization (`services/backend/app/vision/normalize.py`, `services/backend/app/application/assets.py`)**:
+  - `POST /api/v1/assets/upload-intents` issues short-lived presigned PUT URLs (`<= 300s`) scoped to an owned project and bounded byte limit.
+  - `POST /api/v1/assets/{asset_id}/complete` verifies object metadata (`head_object`), streams raw bytes in chunks to a temporary file (`max_bytes` enforced mid-stream), decodes via Pillow in a worker thread, rejects SVG/animated/malformed/oversized uploads, transposes EXIF orientation, strips EXIF/ICC metadata into an immutable PNG, records SHA-256 checksums, and returns short-lived presigned GET preview URLs.
+- **Transactional Outbox & Idempotent Worker (`services/backend/app/application/jobs.py`, `services/backend/app/application/outbox.py`, `services/backend/app/worker/tasks.py`)**:
+  - `POST /api/v1/projects/{project_id}/jobs/demo` commits `Job`, `OutboxEvent`, and `AuditEvent` in one PostgreSQL transaction (`0004_phase4_assets_jobs_outbox`), honoring `Idempotency-Key`.
+  - Worker `cron:dispatch_outbox_cron` claims pending outbox rows via `SELECT ... FOR UPDATE SKIP LOCKED` and enqueues unique `_job_id=f"job:{job_id}"` tasks to ARQ; `run_demo_job` guards against duplicate delivery in PostgreSQL and enforces bounded retries.
+- **Dashboard Integration (`apps/web/src/app/api/...`, `apps/web/src/components/workbench/project-workbench.tsx`)**: Authenticated Next.js Route Handlers broker upload intents, completion, and live `GET /api/v1/jobs/{job_id}` polling via `@frameforge/api-client` and TanStack Query while keeping Better Auth tokens and storage keys server-side.
+
 ## Deferred to Later Phases
 
-Presigned object storage uploads (`assets/upload-intents`), real asset persistence, vision pipeline (OpenCV/PaddleOCR/detector), Gemini `DesignSpec` generation, deterministic React renderer, isolated build runner, LangGraph orchestration, internal MCP server, and evaluation benchmarks.
+Vision pipeline (PaddleOCR, custom UI detector, layout inference), Gemini `DesignSpec` generation, deterministic React renderer, isolated build runner, LangGraph orchestration, internal MCP server, and evaluation benchmarks.

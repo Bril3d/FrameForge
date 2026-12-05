@@ -2,7 +2,7 @@
 
 FrameForge AI reconstructs an editable, responsive React + TypeScript + Tailwind page from a user-provided UI screenshot or design reference.
 
-> **Current status**: Phase 3 (FrameForge drafting dashboard, project workbench UI, raster screenshot upload/validation flow, mocked analysis job polling behind an explicit adapter boundary, and Playwright E2E verification).
+> **Current status**: Phase 4 (S3/MinIO object storage adapter, short-lived presigned upload intents, server-side streaming raster decode/EXIF normalization/SHA-256, PostgreSQL transactional outbox + idempotent ARQ worker retries, and live authenticated dashboard polling).
 
 ## Repository layout
 
