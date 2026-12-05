@@ -1,0 +1,161 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend lint, migrations, and pytest
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17-bookworm
+        env:
+          POSTGRES_USER: frameforge
+          POSTGRES_PASSWORD: frameforge_dev_password
+          POSTGRES_DB: frameforge
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U frameforge -d frameforge"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      ENVIRONMENT: test
+      LOG_LEVEL: WARNING
+      DATABASE_URL: postgresql+asyncpg://frameforge:frameforge_dev_password@127.0.0.1:5432/frameforge
+      TEST_DATABASE_URL: postgresql+asyncpg://frameforge:frameforge_dev_password@127.0.0.1:5432/frameforge_test
+      TEST_ADMIN_DATABASE_URL: postgresql://frameforge:frameforge_dev_password@127.0.0.1:5432/postgres
+      PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: "True"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install OpenCV and OpenMP shared libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libgomp1
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: "services/backend/uv.lock"
+
+      - name: Install backend dependencies
+        run: uv sync --project services/backend --locked
+
+      - name: Check Ruff formatting
+        run: uv run --project services/backend --no-sync ruff format --check services/backend
+
+      - name: Run Ruff lint
+        run: uv run --project services/backend --no-sync ruff check services/backend
+
+      - name: Run Alembic migrations from clean PostgreSQL database
+        working-directory: services/backend
+        run: uv run --no-sync alembic upgrade head
+
+      - name: Run backend unit and integration tests
+        run: uv run --project services/backend --no-sync pytest services/backend -v
+
+      - name: Verify worker task registrations
+        working-directory: services/backend
+        run: |
+          uv run --no-sync python -c "import app.worker.settings as s; assert len(s.WorkerSettings.functions) >= 3"
+
+  web-and-openapi:
+    name: OpenAPI contract, web lint, typecheck, and build
+    runs-on: ubuntu-latest
+    env:
+      BETTER_AUTH_SECRET: ci-local-build-secret-minimum-32-characters-long
+      BETTER_AUTH_URL: http://127.0.0.1:3000
+      AUTH_DATABASE_URL: postgresql://frameforge:frameforge_dev_password@127.0.0.1:5432/frameforge
+      NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000
+      BACKEND_INTERNAL_URL: http://127.0.0.1:8000
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: "services/backend/uv.lock"
+
+      - name: Install backend runtime deps for OpenAPI export
+        run: uv sync --project services/backend --locked --no-dev
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Set up Node.js 24.13.1
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.13.1"
+          cache: "pnpm"
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify OpenAPI schema and generated TypeScript client are in sync
+        run: |
+          uv run --project services/backend --no-sync python services/backend/scripts/export_openapi.py
+          pnpm api:generate
+          git diff --ignore-cr-at-eol --exit-code docs/api/openapi.json packages/api-client/src/schema.d.ts
+
+      - name: Run ESLint
+        run: pnpm lint
+
+      - name: Run TypeScript type checks
+        run: pnpm typecheck
+
+      - name: Run Next.js production build
+        run: pnpm build
+
+  docker-build:
+    name: Build production Docker images
+    runs-on: ubuntu-latest
+    needs: [backend, web-and-openapi]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: backend
+            dockerfile: infra/docker/backend.Dockerfile
+            target: runtime
+          - name: web
+            dockerfile: infra/docker/web.Dockerfile
+            target: runtime
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build ${{ matrix.name }} (${{ matrix.target }})
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          target: ${{ matrix.target }}
+          push: false
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
