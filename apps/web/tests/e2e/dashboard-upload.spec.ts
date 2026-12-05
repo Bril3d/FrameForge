@@ -30,8 +30,8 @@ function createSolidPng(width: number, height: number): Buffer {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 2; // RGB
+  ihdr[8] = 8;
+  ihdr[9] = 2;
   ihdr[10] = 0;
   ihdr[11] = 0;
   ihdr[12] = 0;
@@ -69,10 +69,11 @@ async function saveScreenshot(
   });
 }
 
-test.describe("FrameForge Phase 3 dashboard & screenshot intake", () => {
-  test("authenticates, manages projects, validates uploads, and inspects mocked analysis", async ({
+test.describe("FrameForge Phase 4 uploads & durable queue", () => {
+  test("authenticates, uploads directly to MinIO, normalizes image, and polls real ARQ jobs", async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     const consoleErrors: string[] = [];
     page.on("console", (msg) => {
       if (msg.type() === "error") {
@@ -88,98 +89,95 @@ test.describe("FrameForge Phase 3 dashboard & screenshot intake", () => {
         name: "Reconstruct responsive React pages from UI screenshots",
       }),
     ).toBeVisible();
-    await saveScreenshot(page, "01-landing-signed-out.png");
 
     // Register fresh Better Auth user
     await page.getByRole("link", { name: "Create account" }).first().click();
     await expect(page).toHaveURL(/\/sign-up$/);
 
     const uniqueSuffix = `${Date.now()}-${Math.floor(Math.random() * 10000)}`;
-    const email = `pw-${uniqueSuffix}@example.com`;
+    const email = `pw4-${uniqueSuffix}@example.com`;
 
-    await page.getByLabel("Name").fill("Playwright Reviewer");
+    await page.getByLabel("Name").fill("Phase4 Reviewer");
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password").fill("Password123!");
     await page.getByRole("button", { name: "Create account" }).click();
 
-    await expect(page).toHaveURL(/\/$/);
-    await expect(
-      page.getByRole("heading", { name: "Projects", exact: true }),
-    ).toBeVisible();
+    await expect(page).toHaveURL(/\/$/, { timeout: 15_000 });
     await expect(
       page.getByRole("heading", { name: "No projects created yet" }),
     ).toBeVisible();
-    await saveScreenshot(page, "02-projects-empty.png");
 
     // Create a project and navigate to its workbench
-    await page.getByLabel("Project name").fill("Checkout Flow Desktop");
+    await page.getByLabel("Project name").fill("MinIO Queue Verification");
     await page
       .getByLabel(/Notes/i)
-      .fill("Desktop reference capture for Phase 3 QA");
+      .fill("Phase 4 presigned upload and ARQ worker smoke");
     await page.getByRole("button", { name: "Create project" }).click();
 
-    await expect(page).toHaveURL(/\/projects\/[0-9a-f-]+$/);
+    await expect(page).toHaveURL(/\/projects\/[0-9a-f-]+$/, {
+      timeout: 15_000,
+    });
     await expect(
-      page.getByRole("heading", { name: "Checkout Flow Desktop" }),
-    ).toBeVisible();
-    await expect(
-      page.getByText("Phase 3 Mock Boundary Active"),
+      page.getByText("Phase 4 Storage & Durable Queue Active"),
     ).toBeVisible();
 
-    // Reject SVG upload with clear accessible error
+    // Reject SVG upload cleanly
     const fileInput = page.locator("#screenshot-file-input");
     await fileInput.setInputFiles({
-      name: "vector-logo.svg",
+      name: "vector.svg",
       mimeType: "image/svg+xml",
       buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
     });
     await expect(
       page.getByRole("region", { name: "Screenshot intake" }).getByRole("alert"),
     ).toContainText("Upload rejected");
-    await saveScreenshot(page, "03-workbench-invalid-svg.png");
 
-    // Upload a valid PNG screenshot
+    // Stage and upload a real 1280x720 PNG via presigned MinIO URL + /complete + ARQ demo job
     await fileInput.setInputFiles({
-      name: "checkout-desktop.png",
+      name: "phase4-desktop.png",
       mimeType: "image/png",
       buffer: createSolidPng(1280, 720),
     });
 
-    await expect(page.getByText("checkout-desktop.png")).toBeVisible();
-    await expect(page.getByText(/1280×720px/)).toBeVisible();
-    await expect(
-      page.getByRole("img", {
-        name: "Uploaded UI screenshot checkout-desktop.png",
-      }),
-    ).toBeVisible();
+    await expect(page.getByText("phase4-desktop.png")).toBeVisible();
+    await page.getByRole("button", { name: "Upload & run demo job" }).click();
 
-    // Simulate a pipeline failure first and verify retry recovery
-    await page.getByLabel("Simulate stage failure (error-state check)").check();
-    await page.getByRole("button", { name: "Run mocked analysis" }).click();
-    await expect(page.getByText("MOCK_OCR_TIMEOUT")).toBeVisible({
-      timeout: 10_000,
-    });
-
-    await page.getByRole("button", { name: "Retry without failure" }).click();
     await expect(page.getByText("completed · 100%")).toBeVisible({
-      timeout: 10_000,
+      timeout: 25_000,
     });
-    await saveScreenshot(page, "04-workbench-preview-regions.png");
+    await expect(page.getByText(/Raw key: uploads\//)).toBeVisible();
+    await expect(page.getByText(/Normalized key: normalized\//)).toBeVisible();
+    await expect(page.getByText(/SHA-256: [0-9a-f]{64}/)).toBeVisible();
+    await saveScreenshot(page, "phase4-workbench-completed.png");
 
-    // Keyboard navigate to Analysis observations tab
+    // Verify real ARQ bounded transient failure + automatic retry recovery
+    await page
+      .getByLabel("Simulate transient failure (tests bounded ARQ retry)")
+      .check();
+    await page.getByRole("button", { name: "Run demo queue job" }).click();
+    await expect(page.getByText("completed · 100%")).toBeVisible({
+      timeout: 25_000,
+    });
+
+    // Keyboard navigate to Asset & queue inspector tab
     const previewTab = page.getByRole("tab", { name: "Screenshot preview" });
     await previewTab.focus();
     await page.keyboard.press("ArrowRight");
     await expect(
-      page.getByRole("tab", { name: "Analysis observations (mocked)" }),
+      page.getByRole("tab", { name: "Asset & queue inspector" }),
     ).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByText("Server-normalized asset record")).toBeVisible();
+    await expect(page.getByText("1 / 2")).toBeVisible();
+    await saveScreenshot(page, "phase4-workbench-inspector.png");
+
+    // Reload to prove persisted PostgreSQL asset + job and presigned MinIO preview survive reload
+    await page.reload();
+    await expect(page.getByText("completed · 100%")).toBeVisible({
+      timeout: 10_000,
+    });
     await expect(
-      page.getByText("Detected UI region candidates (mocked)"),
+      page.getByRole("img", { name: /Normalized screenshot/ }),
     ).toBeVisible();
-    await expect(
-      page.getByText("OCR reading-order blocks (mocked)"),
-    ).toBeVisible();
-    await saveScreenshot(page, "05-workbench-observations.png");
 
     // Verify responsive mobile layout without horizontal overflow
     await page.setViewportSize({ width: 390, height: 844 });
@@ -187,19 +185,14 @@ test.describe("FrameForge Phase 3 dashboard & screenshot intake", () => {
       () => document.documentElement.scrollWidth > window.innerWidth,
     );
     expect(hasHorizontalOverflow).toBe(false);
-    await saveScreenshot(page, "06-workbench-mobile.png");
 
-    // Return to project list, verify persisted project, then delete it
+    // Return to project list and delete project cleanly
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole("link", { name: "All projects" }).click();
     await expect(page).toHaveURL(/\/$/);
-    await expect(
-      page.getByRole("link", { name: "Checkout Flow Desktop" }),
-    ).toBeVisible();
-    await saveScreenshot(page, "07-projects-list.png");
 
     await page
-      .getByRole("button", { name: "Delete project Checkout Flow Desktop" })
+      .getByRole("button", { name: "Delete project MinIO Queue Verification" })
       .click();
     await page.getByRole("button", { name: "Confirm" }).click();
     await expect(
