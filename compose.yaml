@@ -95,6 +95,11 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-4-hydrogen}
       REACT_TEMPLATE_DIR: /templates/react-page
+      BUILD_RUNNER_MODE: ${BUILD_RUNNER_MODE:-local_dev_stub}
+      BUILD_SANDBOX_IMAGE: ${BUILD_SANDBOX_IMAGE:-frameforge-build-sandbox:1.0}
+      PREVIEW_ORIGIN: ${PREVIEW_ORIGIN:-http://127.0.0.1:4100}
+      PREVIEW_SIGNING_SECRET: ${PREVIEW_SIGNING_SECRET:-frameforge-local-preview-secret-change-me-min-32-chars}
+      APP_ORIGINS: ${APP_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
@@ -153,6 +158,8 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-4-hydrogen}
       REACT_TEMPLATE_DIR: /templates/react-page
+      BUILD_RUNNER_MODE: ${BUILD_RUNNER_MODE:-local_dev_stub}
+      BUILD_SANDBOX_IMAGE: ${BUILD_SANDBOX_IMAGE:-frameforge-build-sandbox:1.0}
     volumes:
       - ./services/backend:/app
       - ./templates/react-page:/templates/react-page:ro
@@ -221,6 +228,47 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+
+  preview:
+    build:
+      context: .
+      dockerfile: infra/docker/backend.Dockerfile
+      target: dev
+    restart: unless-stopped
+    command: ["uvicorn", "app.preview.host:app", "--host", "0.0.0.0", "--port", "4100"]
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-http://minio:9000}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-frameforge_minio}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-frameforge_minio_dev_password}
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME:-frameforge-dev}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ADDRESSING_STYLE: ${S3_ADDRESSING_STYLE:-path}
+      PREVIEW_ORIGIN: ${PREVIEW_ORIGIN:-http://127.0.0.1:4100}
+      PREVIEW_SIGNING_SECRET: ${PREVIEW_SIGNING_SECRET:-frameforge-local-preview-secret-change-me-min-32-chars}
+      APP_ORIGINS: ${APP_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+    ports:
+      - "127.0.0.1:4100:4100"
+    volumes:
+      - ./services/backend:/app:ro
+    depends_on:
+      minio:
+        condition: service_healthy
+    networks:
+      - frameforge_internal
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4100/healthz', timeout=2)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
 networks:
   frameforge_internal:

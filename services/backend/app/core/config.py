@@ -74,6 +74,21 @@ class Settings(BaseSettings):
     gemini_max_repair_iterations: int = Field(default=2, ge=0, le=2)
     react_template_dir: str | None = None
 
+    build_runner_mode: Literal["docker_isolated", "local_dev_stub"] = "local_dev_stub"
+    build_sandbox_image: str = "frameforge-build-sandbox:1.0"
+    build_timeout_seconds: int = Field(default=60, ge=5, le=300)
+    build_cpus: str = "1.0"
+    build_memory_limit: str = "512m"
+    build_pids_limit: int = Field(default=64, ge=16, le=512)
+
+    preview_origin: str = "http://127.0.0.1:4100"
+    preview_signing_secret: str = "frameforge-dev-preview-signing-secret-change-me"
+    preview_token_ttl_seconds: int = Field(default=900, ge=30, le=3600)
+    app_origins: Annotated[list[str], NoDecode] = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ]
+
     auth_jwks_url: str = "http://127.0.0.1:3000/api/auth/jwks"
     auth_issuer: str = "http://127.0.0.1:3000"
     auth_audience: str = "frameforge-api"
@@ -88,7 +103,7 @@ class Settings(BaseSettings):
     ]
     readiness_timeout_seconds: float = Field(default=2.0, gt=0.0, le=30.0)
 
-    @field_validator("cors_origins", "auth_required_scopes", mode="before")
+    @field_validator("cors_origins", "app_origins", "auth_required_scopes", mode="before")
     @classmethod
     def parse_string_list(cls, value: str | list[str]) -> list[str]:
         """Support JSON arrays or comma-separated lists in environment variables."""
