@@ -2,7 +2,7 @@
 
 FrameForge AI reconstructs an editable, responsive React + TypeScript + Tailwind page from a user-provided UI screenshot or design reference.
 
-> **Current status**: Phase 7 (Hardened container build sandbox image & controller in `build-runner/`, isolated `preview` artifact host on separate origin with strict CSP, host-only Better Auth cookies + opaque `<iframe sandbox="allow-scripts">`, safe ZIP export under `exports/`, threat model & adversarial test suite).
+> **Current status**: Phase 8 (Explicit typed LangGraph workflow in `app/workflows/` with PostgreSQL checkpoints, bounded retries/repairs, approval interrupts, and cancellation; internal project-scoped FrameForge MCP server in `app/mcp/server.py` using official `mcp` Python SDK with JWT/scope/ownership validation and audit trail; plus Phase 7 build sandbox, isolated preview origin, and safe ZIP export).
 
 ## Repository layout
 
