@@ -34,12 +34,19 @@ async function ProjectDetailContent({
     redirect("/sign-in");
   }
 
-  const { data: project, error, response } = await client.GET(
-    "/api/v1/projects/{project_id}",
-    {
+  const [projectRes, assetsRes, jobsRes] = await Promise.all([
+    client.GET("/api/v1/projects/{project_id}", {
       params: { path: { project_id: parsedId.data } },
-    },
-  );
+    }),
+    client.GET("/api/v1/projects/{project_id}/assets", {
+      params: { path: { project_id: parsedId.data } },
+    }),
+    client.GET("/api/v1/projects/{project_id}/jobs", {
+      params: { path: { project_id: parsedId.data }, query: { limit: 10 } },
+    }),
+  ]);
+
+  const { data: project, error, response } = projectRes;
 
   if (response.status === 404) {
     notFound();
@@ -82,7 +89,11 @@ async function ProjectDetailContent({
         userName={session.user.name}
         currentProjectName={project.name}
       />
-      <ProjectWorkbench initialProject={project} />
+      <ProjectWorkbench
+        initialProject={project}
+        initialAssets={assetsRes.data?.items ?? []}
+        initialJobs={jobsRes.data?.items ?? []}
+      />
     </>
   );
 }
