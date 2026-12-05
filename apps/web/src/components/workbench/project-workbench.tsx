@@ -32,6 +32,8 @@ import type {
   AnalysisEnqueueResponse,
   AnalysisResponse,
   AssetResponse,
+  BuildResponse,
+  GenerationResponse,
   JobResponse,
   ProjectResponse,
   UploadIntentResponse,
@@ -40,6 +42,7 @@ import type {
 import { updateProjectStatusAction } from "@/app/actions/projects";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { BuildPreviewPanel } from "@/components/workbench/build-preview-panel";
 import {
   parseVisionObservations,
   VISION_PIPELINE_STAGES,
@@ -50,7 +53,7 @@ import {
   type ValidatedImageMeta,
 } from "@/lib/validation/raster-image";
 
-type WorkbenchTab = "preview" | "observations";
+type WorkbenchTab = "preview" | "observations" | "sandbox-preview";
 type UploadPhase =
   | "idle"
   | "issuing_intent"
@@ -68,11 +71,15 @@ export function ProjectWorkbench({
   initialAssets,
   initialJobs,
   initialAnalyses,
+  initialGenerations = [],
+  initialBuilds = [],
 }: {
   initialProject: ProjectResponse;
   initialAssets: AssetResponse[];
   initialJobs: JobResponse[];
   initialAnalyses: AnalysisResponse[];
+  initialGenerations?: GenerationResponse[];
+  initialBuilds?: BuildResponse[];
 }) {
   const [project, setProject] = useState<ProjectResponse>(initialProject);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -356,11 +363,14 @@ export function ProjectWorkbench({
   }
 
   function handleTabKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+    const order: WorkbenchTab[] = ["preview", "observations", "sandbox-preview"];
+    const idx = order.indexOf(activeTab);
+    if (event.key === "ArrowRight") {
       event.preventDefault();
-      setActiveTab((prev) =>
-        prev === "preview" ? "observations" : "preview",
-      );
+      setActiveTab(order[(idx + 1) % order.length]);
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      setActiveTab(order[(idx - 1 + order.length) % order.length]);
     }
   }
 
@@ -862,6 +872,21 @@ export function ProjectWorkbench({
               >
                 Vision observations
               </button>
+              <button
+                type="button"
+                role="tab"
+                id="tab-sandbox-preview"
+                aria-selected={activeTab === "sandbox-preview"}
+                aria-controls="panel-sandbox-preview"
+                onClick={() => setActiveTab("sandbox-preview")}
+                className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                  activeTab === "sandbox-preview"
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                }`}
+              >
+                Build &amp; ZIP export
+              </button>
             </div>
 
             {parsedObservations && activeTab === "preview" ? (
@@ -971,7 +996,7 @@ export function ProjectWorkbench({
                 </div>
               )}
             </div>
-          ) : (
+          ) : activeTab === "observations" ? (
             <div
               role="tabpanel"
               id="panel-observations"
@@ -1160,6 +1185,17 @@ export function ProjectWorkbench({
                 </div>
               )}
             </div>
+          ) : (
+            <BuildPreviewPanel
+              projectId={project.id}
+              latestAnalysis={analysisQuery.data ?? initialAnalyses[0] ?? null}
+              initialGenerations={initialGenerations}
+              initialBuilds={initialBuilds}
+              onJobStarted={(startedJob) => {
+                setInitialJobSnapshot(startedJob);
+                setActiveJobId(startedJob.id);
+              }}
+            />
           )}
         </section>
       </div>

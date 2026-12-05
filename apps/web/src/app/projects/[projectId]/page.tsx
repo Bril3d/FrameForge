@@ -34,20 +34,27 @@ async function ProjectDetailContent({
     redirect("/sign-in");
   }
 
-  const [projectRes, assetsRes, jobsRes, analysesRes] = await Promise.all([
-    client.GET("/api/v1/projects/{project_id}", {
-      params: { path: { project_id: parsedId.data } },
-    }),
-    client.GET("/api/v1/projects/{project_id}/assets", {
-      params: { path: { project_id: parsedId.data } },
-    }),
-    client.GET("/api/v1/projects/{project_id}/jobs", {
-      params: { path: { project_id: parsedId.data }, query: { limit: 10 } },
-    }),
-    client.GET("/api/v1/projects/{project_id}/analyses", {
-      params: { path: { project_id: parsedId.data } },
-    }),
-  ]);
+  const [projectRes, assetsRes, jobsRes, analysesRes, generationsRes, buildsRes] =
+    await Promise.all([
+      client.GET("/api/v1/projects/{project_id}", {
+        params: { path: { project_id: parsedId.data } },
+      }),
+      client.GET("/api/v1/projects/{project_id}/assets", {
+        params: { path: { project_id: parsedId.data } },
+      }),
+      client.GET("/api/v1/projects/{project_id}/jobs", {
+        params: { path: { project_id: parsedId.data }, query: { limit: 10 } },
+      }),
+      client.GET("/api/v1/projects/{project_id}/analyses", {
+        params: { path: { project_id: parsedId.data } },
+      }),
+      client.GET("/api/v1/projects/{project_id}/generations", {
+        params: { path: { project_id: parsedId.data } },
+      }),
+      client.GET("/api/v1/projects/{project_id}/builds", {
+        params: { path: { project_id: parsedId.data } },
+      }),
+    ]);
 
   const { data: project, error, response } = projectRes;
 
@@ -97,6 +104,8 @@ async function ProjectDetailContent({
         initialAssets={assetsRes.data?.items ?? []}
         initialJobs={jobsRes.data?.items ?? []}
         initialAnalyses={analysesRes.data?.items ?? []}
+        initialGenerations={generationsRes.data?.items ?? []}
+        initialBuilds={buildsRes.data?.items ?? []}
       />
     </>
   );
