@@ -11,4 +11,9 @@ This repository enforces the security boundaries specified in [GEMINI.md](GEMINI
 4. **Network & container isolation**:
    - Data services (`postgres`, `redis`, `minio`) run on the private `frameforge_internal` Docker network without public port bindings.
    - Application Docker images run as non-root users (`appuser` UID `1001` for backend/worker; `node` UID `1000` for web) and avoid `:latest` base tags.
-   - Future isolated project build containers will run without network access, without the host Docker socket, with dropped Linux capabilities, and with strict resource/time limits.
+   - Disposable project build containers (`infra/docker/build-sandbox.Dockerfile` via `build-runner/`) run as non-root UID/GID `65534:65534` with `--network none`, no host Docker socket, `--cap-drop ALL`, `--security-opt no-new-privileges:true`, `--read-only` root filesystem, `noexec` `/tmp` tmpfs, bounded CPU/memory/PIDs, read-only validated inputs, and hard timeouts.
+   - `local_dev_stub` fallback is strictly blocked when `ENVIRONMENT=production`.
+5. **Isolated Preview & Safe ZIP Export**:
+   - Built static artifacts are published under `artifacts/{project_id}/{generation_id}/{build_id}/dist/` and served from a dedicated preview host (`PREVIEW_ORIGIN`) separated from the FrameForge application origin, enforcing strict CSP (`default-src 'none'; connect-src 'none'; ...`) and embedded inside `<iframe sandbox="allow-scripts">` without `allow-same-origin`.
+   - Better Auth cookies are strictly host-only (`crossSubDomainCookies.enabled = false`, `HttpOnly`, `SameSite=Lax`, `Secure` in production).
+   - Detailed threat model and residual risks: [docs/security/phase7-threat-model.md](docs/security/phase7-threat-model.md).

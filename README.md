@@ -2,12 +2,13 @@
 
 FrameForge AI reconstructs an editable, responsive React + TypeScript + Tailwind page from a user-provided UI screenshot or design reference.
 
-> **Current status**: Phase 6 (Strict `DesignSpec` v1.0 contract, `google-genai` Gemini structured multimodal generation + bounded repair loop + deterministic fake provider, deterministic React + TypeScript + Tailwind template renderer in `templates/react-page/`, immutable versioned generations/refinements API, and ARQ worker execution).
+> **Current status**: Phase 7 (Hardened container build sandbox image & controller in `build-runner/`, isolated `preview` artifact host on separate origin with strict CSP, host-only Better Auth cookies + opaque `<iframe sandbox="allow-scripts">`, safe ZIP export under `exports/`, threat model & adversarial test suite).
 
 ## Repository layout
 
 - `apps/web/` — Next.js App Router dashboard, Better Auth UI, and project workbench (React 19, TypeScript, Tailwind CSS v4, shadcn/ui, TanStack Query, Playwright E2E).
-- `services/backend/` — Python 3.12 FastAPI modular monolith + ARQ worker + Alembic migrations (`uv`).
+- `services/backend/` — Python 3.12 FastAPI modular monolith + isolated preview artifact host (`app/preview/host.py`) + ARQ worker + Alembic migrations (`uv`).
+- `build-runner/` — Trusted build controller (`run-build.mjs` & policy docs) driving `infra/docker/build-sandbox.Dockerfile`.
 - `packages/api-client/` — OpenAPI-generated TypeScript types and typed `openapi-fetch` client derived from `docs/api/openapi.json`.
 - `templates/react-page/` — Fixed React 19 + TypeScript + Tailwind v4 template with pinned lockfile and allowlisted UI component registry (`Page`, `Section`, `Container`, `Stack`, `Grid`, `Navbar`, `Hero`, `Card`, `Text`, `Button`, `Image`, `Input`, `Badge`, `Divider`, `Footer`).
 - `evals/` — Benchmark datasets (`phase5_ui_baseline`) and evaluation scripts (`run_phase5_benchmark.py`).
