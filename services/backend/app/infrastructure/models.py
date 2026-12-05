@@ -159,11 +159,19 @@ class Analysis(TimestampMixin, Base):
         nullable=False,
         index=True,
     )
+    job_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("jobs.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     vision_model_version: Mapped[str] = mapped_column(String(128), nullable=False)
     ocr_output: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
     detected_regions: Mapped[list[Any]] = mapped_column(JSONB, default=list, nullable=False)
     layout_observations: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    runtime_versions: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False, index=True)
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
     duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
