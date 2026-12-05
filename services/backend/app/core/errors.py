@@ -60,6 +60,20 @@ class ConflictError(AppError):
     error_code = "conflict"
 
 
+class PayloadTooLargeError(AppError):
+    """Raised when an uploaded asset exceeds configured byte limits."""
+
+    status_code = status.HTTP_413_CONTENT_TOO_LARGE
+    error_code = "image_too_large"
+
+
+class UnprocessableEntityError(AppError):
+    """Raised when uploaded content fails validation or semantic rules."""
+
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+    error_code = "unprocessable_entity"
+
+
 def register_exception_handlers(app: FastAPI) -> None:
     """Register consistent JSON error handlers on the FastAPI app."""
 
