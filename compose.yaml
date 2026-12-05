@@ -89,6 +89,7 @@ services:
       AUTH_JWKS_URL: ${AUTH_JWKS_URL:-http://web:3000/api/auth/jwks}
       AUTH_ISSUER: ${AUTH_ISSUER:-http://127.0.0.1:3000}
       AUTH_AUDIENCE: ${AUTH_AUDIENCE:-frameforge-api}
+      AUTH_LEEWAY_SECONDS: ${AUTH_LEEWAY_SECONDS:-60}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://127.0.0.1:3000,http://localhost:3000}
     ports:
       - "127.0.0.1:8000:8000"
