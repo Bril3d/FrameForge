@@ -1,0 +1,175 @@
+{
+  "dataset": "phase5_ui_baseline",
+  "sample_count": 6,
+  "paddleocr_warmup_ms": 28165.6,
+  "results": [
+    {
+      "method": "contour_only_no_ocr",
+      "sample_count": 6,
+      "runtime_versions": {
+        "pillow": "13.0.0",
+        "opencv": "5.1.0.95",
+        "paddleocr": "3.8.0",
+        "paddlepaddle": "3.3.1",
+        "ocr_provider": "none",
+        "ocr_model_version": "0.0",
+        "detector_provider": "heuristic_cv_ocr",
+        "detector_version": "0.1.0"
+      },
+      "ocr_mean_cer": 1.0,
+      "region_recall_iou50": 0.871,
+      "region_precision_iou50": 0.4909,
+      "region_mean_best_iou": 0.8277,
+      "semantic_role_accuracy_on_matched": 0.1481,
+      "latency_mean_ms": 39.2,
+      "latency_p50_ms": 42.8,
+      "latency_max_ms": 46.4,
+      "per_sample": [
+        {
+          "id": "01_landing_desktop",
+          "duration_ms": 46.4,
+          "ocr_blocks": 0,
+          "cer": 1.0,
+          "gt_regions": 8,
+          "pred_regions": 16,
+          "region_hits_iou50": 5,
+          "mean_best_iou": 0.5556
+        },
+        {
+          "id": "02_auth_signin_desktop",
+          "duration_ms": 43.3,
+          "ocr_blocks": 0,
+          "cer": 1.0,
+          "gt_regions": 4,
+          "pred_regions": 5,
+          "region_hits_iou50": 4,
+          "mean_best_iou": 0.9599
+        },
+        {
+          "id": "03_dashboard_metrics_desktop",
+          "duration_ms": 42.4,
+          "ocr_blocks": 0,
+          "cer": 1.0,
+          "gt_regions": 6,
+          "pred_regions": 11,
+          "region_hits_iou50": 5,
+          "mean_best_iou": 0.8131
+        },
+        {
+          "id": "04_pricing_cards_desktop",
+          "duration_ms": 44.3,
+          "ocr_blocks": 0,
+          "cer": 1.0,
+          "gt_regions": 4,
+          "pred_regions": 10,
+          "region_hits_iou50": 4,
+          "mean_best_iou": 0.967
+        },
+        {
+          "id": "05_settings_form_desktop",
+          "duration_ms": 40.2,
+          "ocr_blocks": 0,
+          "cer": 1.0,
+          "gt_regions": 4,
+          "pred_regions": 7,
+          "region_hits_iou50": 4,
+          "mean_best_iou": 0.9591
+        },
+        {
+          "id": "06_checkout_mobile",
+          "duration_ms": 18.6,
+          "ocr_blocks": 0,
+          "cer": 1.0,
+          "gt_regions": 5,
+          "pred_regions": 6,
+          "region_hits_iou50": 5,
+          "mean_best_iou": 0.9582
+        }
+      ]
+    },
+    {
+      "method": "paddleocr_ppocrv6_cv_heuristic",
+      "sample_count": 6,
+      "runtime_versions": {
+        "pillow": "13.0.0",
+        "opencv": "5.1.0.95",
+        "paddleocr": "3.8.0",
+        "paddlepaddle": "3.3.1",
+        "ocr_provider": "paddleocr",
+        "ocr_model_version": "PP-OCRv6_en",
+        "detector_provider": "heuristic_cv_ocr",
+        "detector_version": "0.1.0"
+      },
+      "ocr_mean_cer": 0.0714,
+      "region_recall_iou50": 0.871,
+      "region_precision_iou50": 0.4426,
+      "region_mean_best_iou": 0.8316,
+      "semantic_role_accuracy_on_matched": 0.6667,
+      "latency_mean_ms": 16076.6,
+      "latency_p50_ms": 15185.4,
+      "latency_max_ms": 21744.4,
+      "per_sample": [
+        {
+          "id": "01_landing_desktop",
+          "duration_ms": 21744.4,
+          "ocr_blocks": 11,
+          "cer": 0.0829,
+          "gt_regions": 8,
+          "pred_regions": 19,
+          "region_hits_iou50": 5,
+          "mean_best_iou": 0.5708
+        },
+        {
+          "id": "02_auth_signin_desktop",
+          "duration_ms": 13900.7,
+          "ocr_blocks": 7,
+          "cer": 0.0063,
+          "gt_regions": 4,
+          "pred_regions": 5,
+          "region_hits_iou50": 4,
+          "mean_best_iou": 0.9599
+        },
+        {
+          "id": "03_dashboard_metrics_desktop",
+          "duration_ms": 16397.1,
+          "ocr_blocks": 15,
+          "cer": 0.1023,
+          "gt_regions": 6,
+          "pred_regions": 11,
+          "region_hits_iou50": 5,
+          "mean_best_iou": 0.8131
+        },
+        {
+          "id": "04_pricing_cards_desktop",
+          "duration_ms": 21554.0,
+          "ocr_blocks": 11,
+          "cer": 0.2371,
+          "gt_regions": 4,
+          "pred_regions": 11,
+          "region_hits_iou50": 4,
+          "mean_best_iou": 0.967
+        },
+        {
+          "id": "05_settings_form_desktop",
+          "duration_ms": 13973.7,
+          "ocr_blocks": 7,
+          "cer": 0.0,
+          "gt_regions": 4,
+          "pred_regions": 8,
+          "region_hits_iou50": 4,
+          "mean_best_iou": 0.9591
+        },
+        {
+          "id": "06_checkout_mobile",
+          "duration_ms": 8889.9,
+          "ocr_blocks": 8,
+          "cer": 0.0,
+          "gt_regions": 5,
+          "pred_regions": 7,
+          "region_hits_iou50": 5,
+          "mean_best_iou": 0.9582
+        }
+      ]
+    }
+  ]
+}
