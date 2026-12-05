@@ -2,13 +2,14 @@
 
 FrameForge AI reconstructs an editable, responsive React + TypeScript + Tailwind page from a user-provided UI screenshot or design reference.
 
-> **Current status**: Phase 5 (Vision Engine baseline: OpenCV + Pillow + PaddleOCR adapter behind provider-neutral interfaces, separated geometric observations vs heuristic UI semantics, ARQ worker execution, benchmark dataset & report, and live dashboard visualization).
+> **Current status**: Phase 6 (Strict `DesignSpec` v1.0 contract, `google-genai` Gemini structured multimodal generation + bounded repair loop + deterministic fake provider, deterministic React + TypeScript + Tailwind template renderer in `templates/react-page/`, immutable versioned generations/refinements API, and ARQ worker execution).
 
 ## Repository layout
 
 - `apps/web/` — Next.js App Router dashboard, Better Auth UI, and project workbench (React 19, TypeScript, Tailwind CSS v4, shadcn/ui, TanStack Query, Playwright E2E).
 - `services/backend/` — Python 3.12 FastAPI modular monolith + ARQ worker + Alembic migrations (`uv`).
 - `packages/api-client/` — OpenAPI-generated TypeScript types and typed `openapi-fetch` client derived from `docs/api/openapi.json`.
+- `templates/react-page/` — Fixed React 19 + TypeScript + Tailwind v4 template with pinned lockfile and allowlisted UI component registry (`Page`, `Section`, `Container`, `Stack`, `Grid`, `Navbar`, `Hero`, `Card`, `Text`, `Button`, `Image`, `Input`, `Badge`, `Divider`, `Footer`).
 - `evals/` — Benchmark datasets (`phase5_ui_baseline`) and evaluation scripts (`run_phase5_benchmark.py`).
 - `infra/docker/` — Multi-stage Dockerfiles for backend/worker and web.
 - `compose.yaml` — Local development stack (`postgres` with `pgvector`, `redis`, `minio`, `backend`, `worker`, `web`).

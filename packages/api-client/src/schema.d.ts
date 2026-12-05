@@ -240,6 +240,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/generations/{generation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an owned immutable DesignSpec generation record
+         * @description Return full DesignSpec and generation provenance metadata for an owned generation.
+         */
+        get: operations["get_generation_api_v1_generations__generation_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/generations/{generation_id}/source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieve deterministically rendered React template source for an owned generation
+         * @description Return rendered src/App.tsx, canonical design-spec.json, and file manifest.
+         */
+        get: operations["get_generation_source_api_v1_generations__generation_id__source_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/generations/{generation_id}/refinements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a new immutable refined DesignSpec generation version from a parent
+         * @description Create a new versioned Generation referencing parent_generation_id without mutation.
+         */
+        post: operations["create_generation_refinement_api_v1_generations__generation_id__refinements_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/projects/{project_id}/generations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List immutable DesignSpec generation versions for an owned project
+         * @description List immutable generation versions belonging to the caller's project.
+         */
+        get: operations["list_project_generations_api_v1_projects__project_id__generations_get"];
+        put?: never;
+        /**
+         * Generate an immutable DesignSpec and deterministic React project from an analysis
+         * @description Create immutable Generation + durable Job + OutboxEvent atomically and dispatch.
+         */
+        post: operations["create_project_generation_api_v1_projects__project_id__generations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -509,6 +593,137 @@ export interface components {
             detail: string;
             /** Request Id */
             request_id?: string | null;
+        };
+        /**
+         * GenerationCreateRequest
+         * @description Request to create a new immutable DesignSpec + React render generation.
+         */
+        GenerationCreateRequest: {
+            /**
+             * Analysis Id
+             * Format: uuid
+             */
+            analysis_id: string;
+        };
+        /**
+         * GenerationEnqueueResponse
+         * @description Immediate response returned when queueing a generation or refinement job.
+         */
+        GenerationEnqueueResponse: {
+            generation: components["schemas"]["GenerationResponse"];
+            job: components["schemas"]["JobResponse"];
+        };
+        /**
+         * GenerationListResponse
+         * @description Paginated/complete list of immutable generations for a project.
+         */
+        GenerationListResponse: {
+            /** Items */
+            items: components["schemas"]["GenerationResponse"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * GenerationRefinementRequest
+         * @description Request to create an immutable refined version derived from an existing generation.
+         */
+        GenerationRefinementRequest: {
+            /** Instruction */
+            instruction: string;
+        };
+        /**
+         * GenerationResponse
+         * @description Immutable versioned DesignSpec generation record returned by the API.
+         */
+        GenerationResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Project Id
+             * Format: uuid
+             */
+            project_id: string;
+            /** Analysis Id */
+            analysis_id: string | null;
+            /** Parent Generation Id */
+            parent_generation_id: string | null;
+            /** Job Id */
+            job_id: string | null;
+            /** Version */
+            version: number;
+            /** Spec Schema Version */
+            spec_schema_version: string;
+            /** Generator Version */
+            generator_version: string;
+            /** Provider Name */
+            provider_name: string;
+            /** Model Version */
+            model_version: string;
+            /** Prompt Version */
+            prompt_version: string;
+            /** Status */
+            status: ("pending" | "running" | "completed" | "failed") | string;
+            /** Refinement Notes */
+            refinement_notes?: string | null;
+            /** Clarification Notes */
+            clarification_notes?: string[];
+            /**
+             * Repair Iterations
+             * @default 0
+             */
+            repair_iterations: number;
+            /** Token Usage */
+            token_usage?: {
+                [key: string]: unknown;
+            };
+            /** Design Spec */
+            design_spec?: {
+                [key: string]: unknown;
+            };
+            /** Rendered Prefix */
+            rendered_prefix?: string | null;
+            /** Rendered Manifest */
+            rendered_manifest?: {
+                [key: string]: unknown;
+            };
+            /** Error Code */
+            error_code?: string | null;
+            /** Duration Ms */
+            duration_ms?: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * GenerationSourceResponse
+         * @description Safely retrieved deterministic React template source snapshot.
+         */
+        GenerationSourceResponse: {
+            /**
+             * Generation Id
+             * Format: uuid
+             */
+            generation_id: string;
+            /** Version */
+            version: number;
+            /** App Tsx */
+            app_tsx: string;
+            /** Design Spec Json */
+            design_spec_json: string;
+            /** Files */
+            files: {
+                [key: string]: unknown;
+            }[];
         };
         /**
          * HealthResponse
@@ -1433,6 +1648,263 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnalysisEnqueueResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_generation_api_v1_generations__generation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                generation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_generation_source_api_v1_generations__generation_id__source_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                generation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationSourceResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_generation_refinement_api_v1_generations__generation_id__refinements_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                generation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerationRefinementRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationEnqueueResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_project_generations_api_v1_projects__project_id__generations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_project_generation_api_v1_projects__project_id__generations_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GenerationCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationEnqueueResponse"];
                 };
             };
             /** @description Unauthorized */

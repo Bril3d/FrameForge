@@ -202,12 +202,30 @@ class Generation(TimestampMixin, Base):
         ForeignKey("generations.id", ondelete="SET NULL"),
         nullable=True,
     )
+    job_id: Mapped[UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("jobs.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     spec_schema_version: Mapped[str] = mapped_column(String(32), default="1.0", nullable=False)
     design_spec: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
     generator_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    provider_name: Mapped[str] = mapped_column(String(64), default="gemini", nullable=False)
     model_version: Mapped[str] = mapped_column(String(128), nullable=False)
+    prompt_version: Mapped[str] = mapped_column(String(64), default="phase6-v1", nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False, index=True)
+    refinement_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    clarification_notes: Mapped[list[Any]] = mapped_column(JSONB, default=list, nullable=False)
+    repair_iterations: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    token_usage_json: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, nullable=False)
+    rendered_prefix: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    rendered_manifest_json: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, default=dict, nullable=False
+    )
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     project: Mapped["Project"] = relationship(back_populates="generations")
 

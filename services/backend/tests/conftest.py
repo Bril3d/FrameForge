@@ -49,6 +49,7 @@ def test_settings() -> Settings:
         database_url=os.getenv("TEST_DATABASE_URL", DEFAULT_TEST_DB_URL),
         redis_url="redis://localhost:6379/1",
         s3_endpoint_url="http://localhost:9000",
+        gemini_provider="fake",
         auth_jwks_url="http://auth.local/api/auth/jwks",
         auth_issuer="http://127.0.0.1:3000",
         auth_audience="frameforge-api",

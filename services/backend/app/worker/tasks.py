@@ -13,7 +13,17 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.application.outbox import dispatch_pending_outbox_events
 from app.core.config import get_settings
-from app.infrastructure.models import Analysis, Asset, AuditEvent, Job, utc_now
+from app.domain.analyses import VisionAnalysisBundle
+from app.domain.assets import validate_object_key
+from app.domain.design_spec import DesignSpec
+from app.generation.gemini import get_design_spec_provider
+from app.generation.interfaces import (
+    DesignSpecGenerationError,
+    DesignSpecGeneratorPort,
+    GenerationContext,
+)
+from app.generation.renderer import DeterministicReactRenderer, RenderSecurityError
+from app.infrastructure.models import Analysis, Asset, AuditEvent, Generation, Job, Project, utc_now
 from app.infrastructure.storage import ObjectStoragePort, S3ObjectStorage
 from app.vision.detector import get_region_detector
 from app.vision.ocr import get_ocr_provider
@@ -367,5 +377,304 @@ async def run_vision_analysis_job(ctx: dict[str, Any], job_id_str: str) -> dict[
             await session.commit()
 
         return {"status": "completed", "skipped": False, "analysis_id": str(analysis_id)}
+    finally:
+        await asyncio.to_thread(shutil.rmtree, work_dir, True)
+
+
+def _assert_spec_asset_refs_allowed(spec: DesignSpec, allowed_asset_id: UUID) -> None:
+    """Reject any `asset:<uuid>` reference not belonging to the approved asset."""
+    expected_ref = f"asset:{allowed_asset_id}"
+
+    def _walk(node: Any) -> None:
+        for attr in ("asset_ref", "image_asset_ref"):
+            val = getattr(node, attr, None)
+            if isinstance(val, str) and val.startswith("asset:") and val != expected_ref:
+                raise RenderSecurityError(f"Unauthorized asset reference in DesignSpec: {val}")
+        for child in getattr(node, "children", None) or []:
+            _walk(child)
+
+    _walk(spec.root)
+
+
+async def run_generation_job(ctx: dict[str, Any], job_id_str: str) -> dict[str, Any]:
+    """Generate a validated DesignSpec via Gemini/fake provider and render React output."""
+    session_factory: async_sessionmaker[AsyncSession] = ctx["session_factory"]
+    settings = get_settings()
+    storage: ObjectStoragePort = ctx.get("storage") or S3ObjectStorage(settings)
+    renderer: DeterministicReactRenderer = ctx.get("react_renderer") or DeterministicReactRenderer(
+        template_dir=settings.react_template_dir
+    )
+
+    job_id = UUID(job_id_str)
+    job_try = int(ctx.get("job_try", 1))
+
+    async with session_factory() as session:
+        job = (
+            await session.execute(select(Job).where(Job.id == job_id).with_for_update())
+        ).scalar_one_or_none()
+        if job is None:
+            return {"status": "missing", "skipped": True}
+        if job.status in {"completed", "failed", "cancelled"}:
+            return {"status": job.status, "skipped": True}
+
+        generation_id_raw = job.payload_json.get("generation_id")
+        analysis_id_raw = job.payload_json.get("analysis_id")
+        asset_id_raw = job.payload_json.get("asset_id") or (
+            str(job.asset_id) if job.asset_id else None
+        )
+        if not generation_id_raw or not analysis_id_raw or not asset_id_raw:
+            job.status = "failed"
+            job.stage = "failed"
+            job.error_code = "INVALID_GENERATION_JOB_PAYLOAD"
+            job.error_detail = "Missing generation_id, analysis_id, or asset_id in payload."
+            job.completed_at = utc_now()
+            await session.commit()
+            return {"status": "failed", "skipped": False}
+
+        generation_id = UUID(str(generation_id_raw))
+        analysis_id = UUID(str(analysis_id_raw))
+        asset_id = UUID(str(asset_id_raw))
+
+        generation = await session.get(Generation, generation_id)
+        analysis = await session.get(Analysis, analysis_id)
+        asset = await session.get(Asset, asset_id)
+        project = await session.get(Project, job.project_id) if job.project_id else None
+
+        if (
+            generation is None
+            or analysis is None
+            or asset is None
+            or project is None
+            or not asset.normalized_object_key
+        ):
+            job.status = "failed"
+            job.stage = "failed"
+            job.error_code = "GENERATION_INPUT_UNAVAILABLE"
+            job.error_detail = "Required generation inputs are missing or incomplete."
+            job.completed_at = utc_now()
+            if generation is not None:
+                generation.status = "failed"
+                generation.error_code = "GENERATION_INPUT_UNAVAILABLE"
+            await session.commit()
+            return {"status": "failed", "skipped": False}
+
+        previous_spec: dict[str, Any] | None = None
+        if generation.parent_generation_id is not None:
+            parent_gen = await session.get(Generation, generation.parent_generation_id)
+            if parent_gen is not None and parent_gen.design_spec:
+                previous_spec = parent_gen.design_spec
+
+        if job.started_at is None:
+            job.started_at = utc_now()
+        job.status = "running"
+        job.stage = "loading_vision_context"
+        job.progress = max(job.progress, 15)
+        job.error_code = None
+        job.error_detail = None
+        generation.status = "running"
+
+        normalized_key = asset.normalized_object_key
+        asset_mime_type = asset.normalized_mime_type or "image/png"
+        project_name = project.name
+        refinement_prompt = generation.refinement_notes
+        max_retries = job.max_retries
+        owner_id = job.owner_id
+        project_id = job.project_id
+
+        vision_bundle = VisionAnalysisBundle.model_validate(
+            {
+                "vision_model_version": analysis.vision_model_version,
+                "ocr_output": analysis.ocr_output,
+                "detected_regions": analysis.detected_regions,
+                "layout_observations": analysis.layout_observations,
+                "runtime_versions": analysis.runtime_versions,
+            }
+        )
+        await session.commit()
+
+    work_dir = Path(await asyncio.to_thread(tempfile.mkdtemp, prefix="ff_gen_"))
+    norm_path = work_dir / "normalized.png"
+    render_dir = work_dir / "rendered"
+    render_dir.mkdir(parents=True, exist_ok=True)
+    started_perf = time.perf_counter()
+
+    try:
+        try:
+            provider: DesignSpecGeneratorPort = ctx.get(
+                "design_spec_provider"
+            ) or get_design_spec_provider(settings)
+            await storage.download_to_file_bounded(
+                normalized_key,
+                norm_path,
+                max_bytes=settings.upload_max_bytes,
+            )
+            image_bytes = await asyncio.to_thread(norm_path.read_bytes)
+
+            async with session_factory() as session:
+                job = (
+                    await session.execute(select(Job).where(Job.id == job_id).with_for_update())
+                ).scalar_one_or_none()
+                if job is None or job.status in {"completed", "failed"}:
+                    return {"status": "skipped", "skipped": True}
+                job.stage = "generating_design_spec"
+                job.progress = 40
+                await session.commit()
+
+            gen_ctx = GenerationContext(
+                project_id=project_id or generation.project_id,
+                project_name=project_name,
+                asset_id=asset_id,
+                asset_mime_type=asset_mime_type,
+                image_bytes=image_bytes,
+                vision_bundle=vision_bundle,
+                refinement_prompt=refinement_prompt,
+                previous_spec=previous_spec,
+            )
+            provider_result = await provider.generate_design_spec(gen_ctx)
+            _assert_spec_asset_refs_allowed(provider_result.spec, asset_id)
+
+            async with session_factory() as session:
+                job = (
+                    await session.execute(select(Job).where(Job.id == job_id).with_for_update())
+                ).scalar_one_or_none()
+                if job is None or job.status in {"completed", "failed"}:
+                    return {"status": "skipped", "skipped": True}
+                job.stage = "rendering_react_template"
+                job.progress = 75
+                await session.commit()
+
+            render_result = await asyncio.to_thread(renderer.render, provider_result.spec)
+            rendered_prefix = f"generated/{project_id}/{generation_id}"
+
+            for rel_path, content in render_result.files.items():
+                object_key = validate_object_key(
+                    f"{rendered_prefix}/{rel_path}",
+                    expected_prefix="generated",
+                )
+                local_file = render_dir / rel_path
+                await asyncio.to_thread(local_file.parent.mkdir, parents=True, exist_ok=True)
+                await asyncio.to_thread(local_file.write_bytes, content)
+                content_type = (
+                    "application/json"
+                    if rel_path.endswith(".json")
+                    else "text/plain; charset=utf-8"
+                )
+                await storage.upload_from_file(object_key, local_file, content_type=content_type)
+
+            duration_ms = max(1, int((time.perf_counter() - started_perf) * 1000))
+        except Exception as exc:
+            is_retryable = isinstance(exc, DesignSpecGenerationError) and exc.error_code in {
+                "gemini_provider_error"
+            }
+            logger.warning(
+                "Generation attempt %s failed for job %s: %s",
+                job_try,
+                job_id,
+                type(exc).__name__,
+            )
+            async with session_factory() as session:
+                job = (
+                    await session.execute(select(Job).where(Job.id == job_id).with_for_update())
+                ).scalar_one_or_none()
+                generation = await session.get(Generation, generation_id)
+                if job is None or job.status in {"completed", "failed"}:
+                    return {"status": "skipped", "skipped": True}
+
+                if is_retryable and job_try <= max_retries:
+                    job.retries = job_try
+                    job.status = "retrying"
+                    job.stage = "retry_scheduled"
+                    job.error_code = exc.error_code
+                    job.error_detail = f"Attempt {job_try} failed ({type(exc).__name__}); retrying."
+                    await session.commit()
+                    raise Retry(defer=job_try * 2) from exc
+
+                err_code = (
+                    exc.error_code
+                    if isinstance(exc, DesignSpecGenerationError)
+                    else (
+                        "RENDER_SECURITY_VIOLATION"
+                        if isinstance(exc, RenderSecurityError)
+                        else "GENERATION_FAILED"
+                    )
+                )
+                job.retries = min(job_try, max_retries)
+                job.status = "failed"
+                job.stage = "failed"
+                job.error_code = err_code
+                job.error_detail = f"Generation failed ({type(exc).__name__})."
+                job.completed_at = utc_now()
+                if generation is not None:
+                    generation.status = "failed"
+                    generation.error_code = err_code
+                session.add(
+                    AuditEvent(
+                        actor_user_id=owner_id,
+                        action="generation.failed",
+                        resource_type="generation",
+                        resource_id=generation_id,
+                        metadata_json={"job_id": str(job_id), "error_code": err_code},
+                    )
+                )
+                await session.commit()
+                return {"status": "failed", "skipped": False}
+
+        async with session_factory() as session:
+            job = (
+                await session.execute(select(Job).where(Job.id == job_id).with_for_update())
+            ).scalar_one_or_none()
+            generation = await session.get(Generation, generation_id)
+            if job is None or generation is None or job.status in {"completed", "failed"}:
+                return {"status": "skipped", "skipped": True}
+
+            generation.spec_schema_version = provider_result.spec.schema_version
+            generation.design_spec = provider_result.spec.model_dump(mode="json")
+            generation.provider_name = provider_result.provider_name
+            generation.model_version = provider_result.model_version
+            generation.prompt_version = provider_result.prompt_version
+            generation.repair_iterations = provider_result.repair_iterations
+            generation.clarification_notes = provider_result.clarification_notes
+            generation.token_usage_json = provider_result.token_usage
+            generation.rendered_prefix = rendered_prefix
+            generation.rendered_manifest_json = render_result.manifest
+            generation.duration_ms = duration_ms
+            generation.status = "completed"
+            generation.error_code = None
+
+            job.status = "completed"
+            job.stage = "completed"
+            job.progress = 100
+            job.error_code = None
+            job.error_detail = None
+            job.completed_at = utc_now()
+            job.result_json = {
+                "generation_id": str(generation.id),
+                "version": generation.version,
+                "provider_name": generation.provider_name,
+                "model_version": generation.model_version,
+                "repair_iterations": generation.repair_iterations,
+                "rendered_prefix": rendered_prefix,
+                "duration_ms": duration_ms,
+            }
+            session.add(
+                AuditEvent(
+                    actor_user_id=owner_id,
+                    action="generation.completed",
+                    resource_type="generation",
+                    resource_id=generation.id,
+                    metadata_json={
+                        "project_id": str(project_id) if project_id else None,
+                        "job_id": str(job.id),
+                        "version": generation.version,
+                        "provider_name": generation.provider_name,
+                        "model_version": generation.model_version,
+                        "repair_iterations": generation.repair_iterations,
+                        "duration_ms": duration_ms,
+                    },
+                )
+            )
+            await session.commit()
+
+        return {"status": "completed", "skipped": False, "generation_id": str(generation_id)}
     finally:
         await asyncio.to_thread(shutil.rmtree, work_dir, True)
