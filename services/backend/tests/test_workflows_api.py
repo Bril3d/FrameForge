@@ -1,10 +1,29 @@
 import io
+from pathlib import Path
 
 import pytest
 from httpx import AsyncClient
 from PIL import Image
 
+from app.vision.interfaces import RawOCRObservation
 from tests.fakes import InMemoryObjectStorage
+
+
+class _StubOCR:
+    provider_name = "fake_ocr"
+    model_version = "fake-1.0"
+
+    def extract_text(self, image_path: Path, *, width: int, height: int) -> list[RawOCRObservation]:
+        _ = (image_path, width, height)
+        return [
+            RawOCRObservation(
+                text="FrameForge",
+                confidence=0.98,
+                bbox=(0.05, 0.05, 0.25, 0.08),
+                polygon_normalized=[[0.05, 0.05], [0.30, 0.05], [0.30, 0.13], [0.05, 0.13]],
+                provenance={"source": "fake_ocr", "model_version": "fake-1.0"},
+            )
+        ]
 
 
 def _png_bytes() -> bytes:
@@ -20,7 +39,9 @@ async def test_workflow_api_lifecycle_approval_and_isolation(
     auth_client_a: AsyncClient,
     auth_client_b: AsyncClient,
     fake_storage: InMemoryObjectStorage,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setattr("app.workflows.graph.get_ocr_provider", lambda _settings: _StubOCR())
     project_id = (await auth_client_a.post("/api/v1/projects", json={"name": "WF API"})).json()[
         "id"
     ]

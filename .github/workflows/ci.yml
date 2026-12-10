@@ -88,9 +88,24 @@ jobs:
   web-and-openapi:
     name: OpenAPI contract, web lint, typecheck, build, and Playwright smoke tests
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17-bookworm
+        env:
+          POSTGRES_USER: frameforge
+          POSTGRES_PASSWORD: frameforge_dev_password
+          POSTGRES_DB: frameforge
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U frameforge -d frameforge"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
     env:
       BETTER_AUTH_SECRET: ci-local-build-secret-minimum-32-characters-long
       BETTER_AUTH_URL: http://127.0.0.1:3000
+      DATABASE_URL: postgresql+asyncpg://frameforge:frameforge_dev_password@127.0.0.1:5432/frameforge
       AUTH_DATABASE_URL: postgresql://frameforge:frameforge_dev_password@127.0.0.1:5432/frameforge
       NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000
       BACKEND_INTERNAL_URL: http://127.0.0.1:8000
@@ -142,6 +157,10 @@ jobs:
       - name: Install Playwright Chromium for smoke check
         run: pnpm --filter web exec playwright install chromium --with-deps
 
+      - name: Initialize auth schema for smoke tests
+        working-directory: services/backend
+        run: uv run --no-sync alembic upgrade head
+
       - name: Run Playwright security and routing smoke tests
         run: |
           nohup pnpm --filter web exec next start -H 127.0.0.1 -p 3000 >/tmp/next-smoke.log 2>&1 &
@@ -151,7 +170,10 @@ jobs:
             if curl -fsS http://127.0.0.1:3000 >/dev/null; then break; fi
             sleep 1
           done
-          pnpm --filter web exec playwright test tests/e2e/smoke.spec.ts
+          if ! pnpm --filter web exec playwright test tests/e2e/smoke.spec.ts; then
+            cat /tmp/next-smoke.log || true
+            exit 1
+          fi
 
   secret-scan:
     name: Secret scan with Gitleaks
