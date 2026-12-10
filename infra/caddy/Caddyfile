@@ -1,0 +1,70 @@
+{
+	email {$ACME_EMAIL}
+	admin off
+	servers {
+		protocols h1 h2
+	}
+}
+
+# Primary FrameForge application origin (Next.js UI, Better Auth, and FastAPI backend)
+{$APP_DOMAIN} {
+	encode gzip zstd
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		-Server
+	}
+
+	request_body {
+		max_size 15MB
+	}
+
+	handle /api/v1/* {
+		reverse_proxy backend:8000 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}
+
+# Separate origin strictly dedicated to static generated previews (no app cookies, strict CSP)
+{$PREVIEW_DOMAIN} {
+	encode gzip zstd
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		-Server
+		-Set-Cookie
+	}
+
+	request_body {
+		max_size 1MB
+	}
+
+	reverse_proxy preview:4100 {
+		header_up X-Real-IP {remote_host}
+		header_down -Set-Cookie
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

@@ -2,6 +2,10 @@
 
 FROM python:3.12.10-slim-bookworm AS base
 
+LABEL org.opencontainers.image.title="frameforge-backend" \
+      org.opencontainers.image.description="FrameForge AI FastAPI backend, ARQ worker, and isolated preview host" \
+      org.opencontainers.image.source="https://github.com/bril3d/FrameForge"
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
@@ -70,12 +74,15 @@ FROM base AS runtime
 ENV PATH="/opt/venv/bin:${PATH}" \
     REACT_TEMPLATE_DIR=/templates/react-page
 
-COPY --from=builder --chown=1001:1001 /opt/venv /opt/venv
-COPY --from=builder --chown=1001:1001 /templates/react-page /templates/react-page
-COPY --from=builder --chown=1001:1001 /app /app
+COPY --link --from=builder --chown=1001:1001 /opt/venv /opt/venv
+COPY --link --from=builder --chown=1001:1001 /templates/react-page /templates/react-page
+COPY --link --from=builder --chown=1001:1001 /app /app
 
 USER appuser
 
 EXPOSE 8000
+
+HEALTHCHECK --interval=15s --timeout=5s --retries=5 --start-period=15s \
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2)"]
 
 CMD ["fastapi", "run", "app/main.py", "--host", "0.0.0.0", "--port", "8000"]
