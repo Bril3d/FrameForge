@@ -2,7 +2,7 @@
 
 FrameForge AI reconstructs an editable, responsive React + TypeScript + Tailwind page from a user-provided UI screenshot or design reference.
 
-> **Current status**: Phase 8 (Explicit typed LangGraph workflow in `app/workflows/` with PostgreSQL checkpoints, bounded retries/repairs, approval interrupts, and cancellation; internal project-scoped FrameForge MCP server in `app/mcp/server.py` using official `mcp` Python SDK with JWT/scope/ownership validation and audit trail; plus Phase 7 build sandbox, isolated preview origin, and safe ZIP export).
+> **Current status**: Phase 10 complete (Production hardening with multi-stage non-root Dockerfiles, Caddy HTTPS reverse proxy, `compose.prod.yaml` internal network segmentation, encrypted R2 backup/restore scripts, GitHub Actions CI/CD security scans, EU VPS deployment runbook, and focused security review; building on Phase 9 MLflow/DVC evaluation tracking and `/evaluations` dashboard, Phase 8 LangGraph + MCP server, and Phase 7 sandboxed builds/previews/exports).
 
 ## Repository layout
 
@@ -11,9 +11,10 @@ FrameForge AI reconstructs an editable, responsive React + TypeScript + Tailwind
 - `build-runner/` — Trusted build controller (`run-build.mjs` & policy docs) driving `infra/docker/build-sandbox.Dockerfile`.
 - `packages/api-client/` — OpenAPI-generated TypeScript types and typed `openapi-fetch` client derived from `docs/api/openapi.json`.
 - `templates/react-page/` — Fixed React 19 + TypeScript + Tailwind v4 template with pinned lockfile and allowlisted UI component registry (`Page`, `Section`, `Container`, `Stack`, `Grid`, `Navbar`, `Hero`, `Card`, `Text`, `Button`, `Image`, `Input`, `Badge`, `Divider`, `Footer`).
-- `evals/` — Benchmark datasets (`phase5_ui_baseline`) and evaluation scripts (`run_phase5_benchmark.py`).
-- `infra/docker/` — Multi-stage Dockerfiles for backend/worker and web.
-- `compose.yaml` — Local development stack (`postgres` with `pgvector`, `redis`, `minio`, `backend`, `worker`, `web`).
+- `evals/` — Benchmark datasets (`phase5_ui_baseline`, `phase9_ui_eval`) and reproducible evaluation scripts (`run_phase5_benchmark.py`, `run_phase9_eval.py`).
+- `infra/` — Multi-stage Dockerfiles (`infra/docker/`), Caddy reverse proxy (`infra/caddy/Caddyfile`), and encrypted R2 backup/restore & monitoring scripts (`infra/scripts/`).
+- `compose.yaml` / `compose.prod.yaml` — Local development stack and hardened production deployment configuration.
+- `docs/deployment/` & `docs/security/` — EU single-VPS runbook (`eu-vps-runbook.md`) and security reviews (`phase7-threat-model.md`, `phase10-security-review.md`).
 - `docs/adr/` — Architecture Decision Records.
 
 ## Prerequisites (Windows PowerShell)
