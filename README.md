@@ -85,3 +85,32 @@ uv run --project services/backend --no-sync ruff format --check services/backend
 uv run --project services/backend --no-sync ruff check services/backend
 services\backend\.venv\Scripts\python.exe -m pytest services/backend -v
 ```
+
+## End-to-End Workflow Showcase (Playwright Capture)
+
+Captured live against the running FrameForge stack (`PaddleOCR` + `OpenCV` -> `Gemini 2.5 Flash` `DesignSpec v1.0` -> `frameforge-build-sandbox:1.0` isolated Vite/React build -> sandboxed preview host -> `/evaluations`) from a desktop hero section reference screenshot:
+
+### 1. Screenshot Intake, MinIO Upload, & Vision Bounding-Box Overlay
+Presigned upload to MinIO, server-side EXIF stripping + SHA-256 checksum verification, and normalized bounding boxes overlaid on the uploaded screenshot (`26` OCR blocks and `41` geometric regions extracted asynchronously by the ARQ worker):
+
+![Workspace intake and Vision overlay](docs/screenshots/01-workspace-and-vision-overlay.png)
+
+### 2. OCR Reading-Order & Heuristic Region Observations
+Normalized `0..1` coordinates, confidence scores, and separated heuristic role candidates recorded with exact runtime/package versions:
+
+![Vision OCR observations and region candidates](docs/screenshots/02-vision-ocr-and-regions.png)
+
+### 3. Live Gemini DesignSpec Generation, Isolated Docker Build, Sandboxed Preview & Safe ZIP Export
+Schema-validated `DesignSpec v1` synthesized by `gemini-2.5-flash` (`0` repairs), compiled inside a networkless `--read-only --cap-drop ALL` sandbox container (`docker_isolated`), exported as a validated 10-file ZIP archive (`115,950` bytes), and rendered inside `<iframe sandbox="allow-scripts">` from an isolated origin:
+
+![Gemini DesignSpec, Docker sandbox build, and isolated preview workbench](docs/screenshots/03-gemini-build-preview-workbench.png)
+
+### 4. Reconstructed Responsive React + Tailwind Output (Isolated Preview Origin)
+Rendered `Navbar`, `Hero`, 3-column `Grid` (`Card` items), and `Footer` built deterministically from allowlisted components:
+
+![Reconstructed React preview on isolated origin](docs/screenshots/04-reconstructed-react-preview.png)
+
+### 5. Reproducible Evaluation & MLflow Experiment Comparison
+Side-by-side baseline vs enhanced evaluation telemetry (`/evaluations`) backed by MLflow runs and cross-split leakage checks:
+
+![Evaluation run comparisons dashboard](docs/screenshots/05-evaluations-dashboard.png)
