@@ -1,0 +1,1226 @@
+{
+  "dataset_name": "phase9_ui_eval",
+  "dataset_version": "1.0.0",
+  "license": "MIT",
+  "source": "FrameForge AI project-owned synthetic UI fixtures (evals/scripts/build_phase9_dataset.py)",
+  "samples": [
+    {
+      "id": "ui-train-01",
+      "split": "train",
+      "image_path": "images/ui-train-01.png",
+      "sha256": "b356660dfba2551716b4a6169db3e27122a7c52f9aa1b17ad99a5e38e0025793",
+      "width": 1280,
+      "height": 800,
+      "license": "MIT",
+      "source": "FrameForge synthetic Phase 9 UI fixture generator (MIT)",
+      "ground_truth_texts": [
+        {
+          "order": 1,
+          "text": "Northstar Cloud",
+          "bbox": {
+            "x": 0.0344,
+            "y": 0.05,
+            "w": 0.1875,
+            "h": 0.045
+          }
+        },
+        {
+          "order": 2,
+          "text": "Deploy Edge Workers",
+          "bbox": {
+            "x": 0.0406,
+            "y": 0.18,
+            "w": 0.9187,
+            "h": 0.07
+          }
+        },
+        {
+          "order": 3,
+          "text": "Zero cold starts across thirty regions",
+          "bbox": {
+            "x": 0.0406,
+            "y": 0.26,
+            "w": 0.9187,
+            "h": 0.05
+          }
+        },
+        {
+          "order": 4,
+          "text": "Start Free Trial",
+          "bbox": {
+            "x": 0.0406,
+            "y": 0.335,
+            "w": 0.1875,
+            "h": 0.06
+          }
+        },
+        {
+          "order": 5,
+          "text": "Compute",
+          "bbox": {
+            "x": 0.0344,
+            "y": 0.495,
+            "w": 0.2789,
+            "h": 0.05
+          }
+        },
+        {
+          "order": 6,
+          "text": "Storage",
+          "bbox": {
+            "x": 0.3602,
+            "y": 0.495,
+            "w": 0.2789,
+            "h": 0.05
+          }
+        },
+        {
+          "order": 7,
+          "text": "Telemetry",
+          "bbox": {
+            "x": 0.6859,
+            "y": 0.495,
+            "w": 0.2789,
+            "h": 0.05
+          }
+        }
+      ],
+      "ground_truth_regions": [
+        {
+          "id": "reg-navbar",
+          "role": "Navbar",
+          "bbox": {
+            "x": 0.0187,
+            "y": 0.025,
+            "w": 0.9625,
+            "h": 0.095
+          }
+        },
+        {
+          "id": "reg-hero",
+          "role": "Hero",
+          "bbox": {
+            "x": 0.0187,
+            "y": 0.15,
+            "w": 0.9625,
+            "h": 0.275
+          }
+        },
+        {
+          "id": "reg-card-1",
+          "role": "Card",
+          "bbox": {
+            "x": 0.0187,
+            "y": 0.465,
+            "w": 0.3102,
+            "h": 0.3
+          }
+        },
+        {
+          "id": "reg-card-2",
+          "role": "Card",
+          "bbox": {
+            "x": 0.3445,
+            "y": 0.465,
+            "w": 0.3102,
+            "h": 0.3
+          }
+        },
+        {
+          "id": "reg-card-3",
+          "role": "Card",
+          "bbox": {
+            "x": 0.6703,
+            "y": 0.465,
+            "w": 0.3102,
+            "h": 0.3
+          }
+        }
+      ],
+      "expected_components": [
+        "Page",
+        "Navbar",
+        "Hero",
+        "Grid",
+        "Card",
+        "Footer"
+      ]
+    },
+    {
+      "id": "ui-train-02",
+      "split": "train",
+      "image_path": "images/ui-train-02.png",
+      "sha256": "691b59575f102923a9ab25c1979a0760b082774675b9a8e3a0b2a08430e8efe2",
+      "width": 1280,
+      "height": 800,
+      "license": "MIT",
+      "source": "FrameForge synthetic Phase 9 UI fixture generator (MIT)",
+      "ground_truth_texts": [
+        {
+          "order": 1,
+          "text": "VectorLedger",
+          "bbox": {
+            "x": 0.0344,
+            "y": 0.05,
+            "w": 0.1875,
+            "h": 0.045
+          }
+        },
+        {
+          "order": 2,
+          "text": "Audit Treasury Flows",
+          "bbox": {
+            "x": 0.0406,
+            "y": 0.18,
+            "w": 0.9187,
+            "h": 0.07
+          }
+        },
+        {
+          "order": 3,
+          "text": "Real time reconciliation for finance teams",
+          "bbox": {
+            "x": 0.0406,
+            "y": 0.26,
+            "w": 0.9187,
+            "h": 0.05
+          }
+        },
+        {
+          "order": 4,
+          "text": "Request Demo",
+          "bbox": {
+            "x": 0.0406,
+            "y": 0.335,
+            "w": 0.1875,
+            "h": 0.06
+          }
+        },
+        {
+          "order": 5,
+          "text": "Ledgers",
+          "bbox": {
+            "x": 0.0344,
+            "y": 0.495,
+            "w": 0.2789,
+            "h": 0.05
+          }
+        },
+        {
+          "order": 6,
+          "text": "Approvals",
+          "bbox": {
+            "x": 0.3602,
+            "y": 0.495,
+            "w": 0.2789,
+            "h": 0.05
+          }
+        },
+        {
+          "order": 7,
+          "text": "Exports",
+          "bbox": {
+            "x": 0.6859,
+            "y": 0.495,
+            "w": 0.2789,
+            "h": 0.05
+          }
+        }
+      ],
+      "ground_truth_regions": [
+        {
+          "id": "reg-navbar",
+          "role": "Navbar",
+          "bbox": {
+            "x": 0.0187,
+            "y": 0.025,
+            "w": 0.9625,
+            "h": 0.095
+          }
+        },
+        {
+          "id": "reg-hero",
+          "role": "Hero",
+          "bbox": {
+            "x": 0.0187,
+            "y": 0.15,
+            "w": 0.9625,
+            "h": 0.275
+          }
+        },
+        {
+          "id": "reg-card-1",
+          "role": "Card",
+          "bbox": {
+            "x": 0.0187,
+            "y": 0.465,
+            "w": 0.3102,
+            "h": 0.3
+          }
+        },
+        {
+          "id": "reg-card-2",
+          "role": "Card",
+          "bbox": {
+            "x": 0.3445,
+            "y": 0.465,
+            "w": 0.3102,
+            "h": 0.3
+          }
+        },
+        {
+          "id": "reg-card-3",
+          "role": "Card",
+          "bbox": {
+            "x": 0.6703,
+            "y": 0.465,
+            "w": 0.3102,
+            "h": 0.3
+          }
+        }
+      ],
+      "expected_components": [
+        "Page",
+        "Navbar",
+        "Hero",
+        "Grid",
+        "Card",
+        "Footer"
+      ]
+    },
+    {
+      "id": "ui-train-03",
+      "split": "train",
+      "image_path": "images/ui-train-03.png",
+      "sha256": "fdf14135a26da25ada245bff756051757b31de0877b2b8db20d2e7ceb634c050",
+      "width": 440,
+      "height": 820,
+      "license": "MIT",
+      "source": "FrameForge synthetic Phase 9 UI fixture generator (MIT)",
+      "ground_truth_texts": [
+        {
+          "order": 1,
+          "text": "PulseCheck",
+          "bbox": {
+            "x": 0.1,
+            "y": 0.0488,
+            "w": 0.5455,
+            "h": 0.0439
+          }
+        },
+        {
+          "order": 2,
+          "text": "Mobile Health Summary",
+          "bbox": {
+            "x": 0.1182,
+            "y": 0.1756,
+            "w": 0.7636,
+            "h": 0.0683
+          }
+        },
+        {
+          "order": 3,
+          "text": "Daily vitals and recovery signals",
+          "bbox": {
+            "x": 0.1182,
+            "y": 0.2537,
+            "w": 0.7636,
+            "h": 0.0488
+          }
+        },
+        {
+          "order": 4,
+          "text": "View Trends",
+          "bbox": {
+            "x": 0.1182,
+            "y": 0.3268,
+            "w": 0.5455,
+            "h": 0.0585
+          }
+        },
+        {
+          "order": 5,
+          "text": "Heart Rate",
+          "bbox": {
+            "x": 0.1,
+            "y": 0.478,
+            "w": 0.8,
+            "h": 0.0488
+          }
+        },
+        {
+          "order": 6,
+          "text": "Sleep Score",
+          "bbox": {
+            "x": 0.1,
+            "y": 0.6829,
+            "w": 0.8,
+            "h": 0.0488
+          }
+        }
+      ],
+      "ground_truth_regions": [
+        {
+          "id": "reg-navbar",
+          "role": "Navbar",
+          "bbox": {
+            "x": 0.0545,
+            "y": 0.0244,
+            "w": 0.8909,
+            "h": 0.0927
+          }
+        },
+        {
+          "id": "reg-hero",
+          "role": "Hero",
+          "bbox": {
+            "x": 0.0545,
+            "y": 0.1463,
+            "w": 0.8909,
+            "h": 0.2683
+          }
+        },
+        {
+          "id": "reg-card-1",
+          "role": "Card",
+          "bbox": {
+            "x": 0.0545,
+            "y": 0.4537,
+            "w": 0.8909,
+            "h": 0.1829
+          }
+        },
+        {
+          "id": "reg-card-2",
+          "role": "Card",
+          "bbox": {
+            "x": 0.0545,
+            "y": 0.6585,
+            "w": 0.8909,
+            "h": 0.1829
+          }
+        }
+      ],
+      "expected_components": [
+        "Page",
+        "Navbar",
+        "Hero",
+        "Grid",
+        "Card",
+        "Footer"
+      ]
+    },
+    {
+      "id": "ui-val-01",
+      "split": "validation",
+      "image_path": "images/ui-val-01.png",
+      "sha256": "a47441402a0d4121afa94dbe95cf772aa9a617574ae61895437fa9bce29f67f3",
+      "width": 1280,
+      "height": 800,
+      "license": "MIT",
+      "source": "FrameForge synthetic Phase 9 UI fixture generator (MIT)",
+      "ground_truth_texts": [
+        {
+          "order": 1,
+          "text": "RelayOps",
+          "bbox": {
+            "x": 0.0344,
+            "y": 0.05,
+            "w": 0.1875,
+            "h": 0.045
+          }
+        },
+        {
+          "order": 2,
+          "text": "Incident Timeline Hub",
+          "bbox": {
+            "x": 0.0406,
+            "y": 0.18,
+            "w": 0.9187,
+            "h": 0.07
+          }
+        },
+        {
+          "order": 3,
+          "text": "Coordinate postmortems and service SLAs",
+          "bbox": {
+            "x": 0.0406,
+            "y": 0.26,
+            "w": 0.9187,
+            "h": 0.05
+          }
+        },
+        {
+          "order": 4,
+          "text": "Create Incident",
+          "bbox": {
+            "x": 0.0406,
+            "y": 0.335,
+            "w": 0.1875,
+            "h": 0.06
+          }
+        },
+        {
+          "order": 5,
+          "text": "Alerts",
+          "bbox": {
+            "x": 0.0344,
+            "y": 0.495,
+            "w": 0.2789,
+            "h": 0.05
+          }
+        },
+        {
+          "order": 6,
+          "text": "Runbooks",
+          "bbox": {
+            "x": 0.3602,
+            "y": 0.495,
+            "w": 0.2789,
+            "h": 0.05
+          }
+        },
+        {
+          "order": 7,
+          "text": "Metrics",
+          "bbox": {
+            "x": 0.6859,
+            "y": 0.495,
+            "w": 0.2789,
+            "h": 0.05
+          }
+        }
+      ],
+      "ground_truth_regions": [
+        {
+          "id": "reg-navbar",
+          "role": "Navbar",
+          "bbox": {
+            "x": 0.0187,
+            "y": 0.025,
+            "w": 0.9625,
+            "h": 0.095
+          }
+        },
+        {
+          "id": "reg-hero",
+          "role": "Hero",
+          "bbox": {
+            "x": 0.0187,
+            "y": 0.15,
+            "w": 0.9625,
+            "h": 0.275
+          }
+        },
+        {
+          "id": "reg-card-1",
+          "role": "Card",
+          "bbox": {
+            "x": 0.0187,
+            "y": 0.465,
+            "w": 0.3102,
+            "h": 0.3
+          }
+        },
+        {
+          "id": "reg-card-2",
+          "role": "Card",
+          "bbox": {
+            "x": 0.3445,
+            "y": 0.465,
+            "w": 0.3102,
+            "h": 0.3
+          }
+        },
+        {
+          "id": "reg-card-3",
+          "role": "Card",
+          "bbox": {
+            "x": 0.6703,
+            "y": 0.465,
+            "w": 0.3102,
+            "h": 0.3
+          }
+        }
+      ],
+      "expected_components": [
+        "Page",
+        "Navbar",
+        "Hero",
+        "Grid",
+        "Card",
+        "Footer"
+      ]
+    },
+    {
+      "id": "ui-val-02",
+      "split": "validation",
+      "image_path": "images/ui-val-02.png",
+      "sha256": "ef00d001c0b3b9a7313386289591a0c48d30b583228184863e070acfbcf5609e",
+      "width": 1280,
+      "height": 800,
+      "license": "MIT",
+      "source": "FrameForge synthetic Phase 9 UI fixture generator (MIT)",
+      "ground_truth_texts": [
+        {
+          "order": 1,
+          "text": "CedarDocs",
+          "bbox": {
+            "x": 0.0344,
+            "y": 0.05,
+            "w": 0.1875,
+            "h": 0.045
+          }
+        },
+        {
+          "order": 2,
+          "text": "Team Knowledge Base",
+          "bbox": {
+            "x": 0.0406,
+            "y": 0.18,
+            "w": 0.9187,
+            "h": 0.07
+          }
+        },
+        {
+          "order": 3,
+          "text": "Versioned architecture notes and ADRs",
+          "bbox": {
+            "x": 0.0406,
+            "y": 0.26,
+            "w": 0.9187,
+            "h": 0.05
+          }
+        },
+        {
+          "order": 4,
+          "text": "New Document",
+          "bbox": {
+            "x": 0.0406,
+            "y": 0.335,
+            "w": 0.1875,
+            "h": 0.06
+          }
+        },
+        {
+          "order": 5,
+          "text": "Search",
+          "bbox": {
+            "x": 0.0344,
+            "y": 0.495,
+            "w": 0.2789,
+            "h": 0.05
+          }
+        },
+        {
+          "order": 6,
+          "text": "Reviews",
+          "bbox": {
+            "x": 0.3602,
+            "y": 0.495,
+            "w": 0.2789,
+            "h": 0.05
+          }
+        },
+        {
+          "order": 7,
+          "text": "Templates",
+          "bbox": {
+            "x": 0.6859,
+            "y": 0.495,
+            "w": 0.2789,
+            "h": 0.05
+          }
+        }
+      ],
+      "ground_truth_regions": [
+        {
+          "id": "reg-navbar",
+          "role": "Navbar",
+          "bbox": {
+            "x": 0.0187,
+            "y": 0.025,
+            "w": 0.9625,
+            "h": 0.095
+          }
+        },
+        {
+          "id": "reg-hero",
+          "role": "Hero",
+          "bbox": {
+            "x": 0.0187,
+            "y": 0.15,
+            "w": 0.9625,
+            "h": 0.275
+          }
+        },
+        {
+          "id": "reg-card-1",
+          "role": "Card",
+          "bbox": {
+            "x": 0.0187,
+            "y": 0.465,
+            "w": 0.3102,
+            "h": 0.3
+          }
+        },
+        {
+          "id": "reg-card-2",
+          "role": "Card",
+          "bbox": {
+            "x": 0.3445,
+            "y": 0.465,
+            "w": 0.3102,
+            "h": 0.3
+          }
+        },
+        {
+          "id": "reg-card-3",
+          "role": "Card",
+          "bbox": {
+            "x": 0.6703,
+            "y": 0.465,
+            "w": 0.3102,
+            "h": 0.3
+          }
+        }
+      ],
+      "expected_components": [
+        "Page",
+        "Navbar",
+        "Hero",
+        "Grid",
+        "Card",
+        "Footer"
+      ]
+    },
+    {
+      "id": "ui-val-03",
+      "split": "validation",
+      "image_path": "images/ui-val-03.png",
+      "sha256": "9db5cc646586655ad9fb660750dd6367197b5b8c8b5398f0d58ed009e51c7c2b",
+      "width": 440,
+      "height": 820,
+      "license": "MIT",
+      "source": "FrameForge synthetic Phase 9 UI fixture generator (MIT)",
+      "ground_truth_texts": [
+        {
+          "order": 1,
+          "text": "FreightTrack",
+          "bbox": {
+            "x": 0.1,
+            "y": 0.0488,
+            "w": 0.5455,
+            "h": 0.0439
+          }
+        },
+        {
+          "order": 2,
+          "text": "Route Dispatch Status",
+          "bbox": {
+            "x": 0.1182,
+            "y": 0.1756,
+            "w": 0.7636,
+            "h": 0.0683
+          }
+        },
+        {
+          "order": 3,
+          "text": "Live carrier ETA updates",
+          "bbox": {
+            "x": 0.1182,
+            "y": 0.2537,
+            "w": 0.7636,
+            "h": 0.0488
+          }
+        },
+        {
+          "order": 4,
+          "text": "Track Shipment",
+          "bbox": {
+            "x": 0.1182,
+            "y": 0.3268,
+            "w": 0.5455,
+            "h": 0.0585
+          }
+        },
+        {
+          "order": 5,
+          "text": "Active Loads",
+          "bbox": {
+            "x": 0.1,
+            "y": 0.478,
+            "w": 0.8,
+            "h": 0.0488
+          }
+        },
+        {
+          "order": 6,
+          "text": "Customs",
+          "bbox": {
+            "x": 0.1,
+            "y": 0.6829,
+            "w": 0.8,
+            "h": 0.0488
+          }
+        }
+      ],
+      "ground_truth_regions": [
+        {
+          "id": "reg-navbar",
+          "role": "Navbar",
+          "bbox": {
+            "x": 0.0545,
+            "y": 0.0244,
+            "w": 0.8909,
+            "h": 0.0927
+          }
+        },
+        {
+          "id": "reg-hero",
+          "role": "Hero",
+          "bbox": {
+            "x": 0.0545,
+            "y": 0.1463,
+            "w": 0.8909,
+            "h": 0.2683
+          }
+        },
+        {
+          "id": "reg-card-1",
+          "role": "Card",
+          "bbox": {
+            "x": 0.0545,
+            "y": 0.4537,
+            "w": 0.8909,
+            "h": 0.1829
+          }
+        },
+        {
+          "id": "reg-card-2",
+          "role": "Card",
+          "bbox": {
+            "x": 0.0545,
+            "y": 0.6585,
+            "w": 0.8909,
+            "h": 0.1829
+          }
+        }
+      ],
+      "expected_components": [
+        "Page",
+        "Navbar",
+        "Hero",
+        "Grid",
+        "Card",
+        "Footer"
+      ]
+    },
+    {
+      "id": "ui-test-01",
+      "split": "test",
+      "image_path": "images/ui-test-01.png",
+      "sha256": "32d3487b56f9ecd44b43d12d6f686bb8b9f3772d17a9eff481d488954599a4db",
+      "width": 1280,
+      "height": 800,
+      "license": "MIT",
+      "source": "FrameForge synthetic Phase 9 UI fixture generator (MIT)",
+      "ground_truth_texts": [
+        {
+          "order": 1,
+          "text": "FrameForge Eval",
+          "bbox": {
+            "x": 0.0344,
+            "y": 0.05,
+            "w": 0.1875,
+            "h": 0.045
+          }
+        },
+        {
+          "order": 2,
+          "text": "Build Accessible Interfaces",
+          "bbox": {
+            "x": 0.0406,
+            "y": 0.18,
+            "w": 0.9187,
+            "h": 0.07
+          }
+        },
+        {
+          "order": 3,
+          "text": "Deterministic React components from screenshots",
+          "bbox": {
+            "x": 0.0406,
+            "y": 0.26,
+            "w": 0.9187,
+            "h": 0.05
+          }
+        },
+        {
+          "order": 4,
+          "text": "Launch Builder",
+          "bbox": {
+            "x": 0.0406,
+            "y": 0.335,
+            "w": 0.1875,
+            "h": 0.06
+          }
+        },
+        {
+          "order": 5,
+          "text": "Vision",
+          "bbox": {
+            "x": 0.0344,
+            "y": 0.495,
+            "w": 0.2789,
+            "h": 0.05
+          }
+        },
+        {
+          "order": 6,
+          "text": "DesignSpec",
+          "bbox": {
+            "x": 0.3602,
+            "y": 0.495,
+            "w": 0.2789,
+            "h": 0.05
+          }
+        },
+        {
+          "order": 7,
+          "text": "Preview",
+          "bbox": {
+            "x": 0.6859,
+            "y": 0.495,
+            "w": 0.2789,
+            "h": 0.05
+          }
+        }
+      ],
+      "ground_truth_regions": [
+        {
+          "id": "reg-navbar",
+          "role": "Navbar",
+          "bbox": {
+            "x": 0.0187,
+            "y": 0.025,
+            "w": 0.9625,
+            "h": 0.095
+          }
+        },
+        {
+          "id": "reg-hero",
+          "role": "Hero",
+          "bbox": {
+            "x": 0.0187,
+            "y": 0.15,
+            "w": 0.9625,
+            "h": 0.275
+          }
+        },
+        {
+          "id": "reg-card-1",
+          "role": "Card",
+          "bbox": {
+            "x": 0.0187,
+            "y": 0.465,
+            "w": 0.3102,
+            "h": 0.3
+          }
+        },
+        {
+          "id": "reg-card-2",
+          "role": "Card",
+          "bbox": {
+            "x": 0.3445,
+            "y": 0.465,
+            "w": 0.3102,
+            "h": 0.3
+          }
+        },
+        {
+          "id": "reg-card-3",
+          "role": "Card",
+          "bbox": {
+            "x": 0.6703,
+            "y": 0.465,
+            "w": 0.3102,
+            "h": 0.3
+          }
+        }
+      ],
+      "expected_components": [
+        "Page",
+        "Navbar",
+        "Hero",
+        "Grid",
+        "Card",
+        "Footer"
+      ]
+    },
+    {
+      "id": "ui-test-02",
+      "split": "test",
+      "image_path": "images/ui-test-02.png",
+      "sha256": "5f49f0864367548eebd20e127647e70c49ce0a11e087f7e2ba2f150f8247a57b",
+      "width": 1280,
+      "height": 800,
+      "license": "MIT",
+      "source": "FrameForge synthetic Phase 9 UI fixture generator (MIT)",
+      "ground_truth_texts": [
+        {
+          "order": 1,
+          "text": "Kestrel Analytics",
+          "bbox": {
+            "x": 0.0344,
+            "y": 0.05,
+            "w": 0.1875,
+            "h": 0.045
+          }
+        },
+        {
+          "order": 2,
+          "text": "Measure Release Quality",
+          "bbox": {
+            "x": 0.0406,
+            "y": 0.18,
+            "w": 0.9187,
+            "h": 0.07
+          }
+        },
+        {
+          "order": 3,
+          "text": "Automated regression checks for every PR",
+          "bbox": {
+            "x": 0.0406,
+            "y": 0.26,
+            "w": 0.9187,
+            "h": 0.05
+          }
+        },
+        {
+          "order": 4,
+          "text": "Inspect Runs",
+          "bbox": {
+            "x": 0.0406,
+            "y": 0.335,
+            "w": 0.1875,
+            "h": 0.06
+          }
+        },
+        {
+          "order": 5,
+          "text": "Latency",
+          "bbox": {
+            "x": 0.0344,
+            "y": 0.495,
+            "w": 0.2789,
+            "h": 0.05
+          }
+        },
+        {
+          "order": 6,
+          "text": "Coverage",
+          "bbox": {
+            "x": 0.3602,
+            "y": 0.495,
+            "w": 0.2789,
+            "h": 0.05
+          }
+        },
+        {
+          "order": 7,
+          "text": "Cost",
+          "bbox": {
+            "x": 0.6859,
+            "y": 0.495,
+            "w": 0.2789,
+            "h": 0.05
+          }
+        }
+      ],
+      "ground_truth_regions": [
+        {
+          "id": "reg-navbar",
+          "role": "Navbar",
+          "bbox": {
+            "x": 0.0187,
+            "y": 0.025,
+            "w": 0.9625,
+            "h": 0.095
+          }
+        },
+        {
+          "id": "reg-hero",
+          "role": "Hero",
+          "bbox": {
+            "x": 0.0187,
+            "y": 0.15,
+            "w": 0.9625,
+            "h": 0.275
+          }
+        },
+        {
+          "id": "reg-card-1",
+          "role": "Card",
+          "bbox": {
+            "x": 0.0187,
+            "y": 0.465,
+            "w": 0.3102,
+            "h": 0.3
+          }
+        },
+        {
+          "id": "reg-card-2",
+          "role": "Card",
+          "bbox": {
+            "x": 0.3445,
+            "y": 0.465,
+            "w": 0.3102,
+            "h": 0.3
+          }
+        },
+        {
+          "id": "reg-card-3",
+          "role": "Card",
+          "bbox": {
+            "x": 0.6703,
+            "y": 0.465,
+            "w": 0.3102,
+            "h": 0.3
+          }
+        }
+      ],
+      "expected_components": [
+        "Page",
+        "Navbar",
+        "Hero",
+        "Grid",
+        "Card",
+        "Footer"
+      ]
+    },
+    {
+      "id": "ui-test-03",
+      "split": "test",
+      "image_path": "images/ui-test-03.png",
+      "sha256": "9b5a9d5f45adaab3d8b3eed4b2915935bae8a43419b714e68fa4514570bef00b",
+      "width": 440,
+      "height": 820,
+      "license": "MIT",
+      "source": "FrameForge synthetic Phase 9 UI fixture generator (MIT)",
+      "ground_truth_texts": [
+        {
+          "order": 1,
+          "text": "VaultPay",
+          "bbox": {
+            "x": 0.1,
+            "y": 0.0488,
+            "w": 0.5455,
+            "h": 0.0439
+          }
+        },
+        {
+          "order": 2,
+          "text": "Checkout Confirmation",
+          "bbox": {
+            "x": 0.1182,
+            "y": 0.1756,
+            "w": 0.7636,
+            "h": 0.0683
+          }
+        },
+        {
+          "order": 3,
+          "text": "Review itemized order totals",
+          "bbox": {
+            "x": 0.1182,
+            "y": 0.2537,
+            "w": 0.7636,
+            "h": 0.0488
+          }
+        },
+        {
+          "order": 4,
+          "text": "Complete Order",
+          "bbox": {
+            "x": 0.1182,
+            "y": 0.3268,
+            "w": 0.5455,
+            "h": 0.0585
+          }
+        },
+        {
+          "order": 5,
+          "text": "Subtotal",
+          "bbox": {
+            "x": 0.1,
+            "y": 0.478,
+            "w": 0.8,
+            "h": 0.0488
+          }
+        },
+        {
+          "order": 6,
+          "text": "Shipping",
+          "bbox": {
+            "x": 0.1,
+            "y": 0.6829,
+            "w": 0.8,
+            "h": 0.0488
+          }
+        }
+      ],
+      "ground_truth_regions": [
+        {
+          "id": "reg-navbar",
+          "role": "Navbar",
+          "bbox": {
+            "x": 0.0545,
+            "y": 0.0244,
+            "w": 0.8909,
+            "h": 0.0927
+          }
+        },
+        {
+          "id": "reg-hero",
+          "role": "Hero",
+          "bbox": {
+            "x": 0.0545,
+            "y": 0.1463,
+            "w": 0.8909,
+            "h": 0.2683
+          }
+        },
+        {
+          "id": "reg-card-1",
+          "role": "Card",
+          "bbox": {
+            "x": 0.0545,
+            "y": 0.4537,
+            "w": 0.8909,
+            "h": 0.1829
+          }
+        },
+        {
+          "id": "reg-card-2",
+          "role": "Card",
+          "bbox": {
+            "x": 0.0545,
+            "y": 0.6585,
+            "w": 0.8909,
+            "h": 0.1829
+          }
+        }
+      ],
+      "expected_components": [
+        "Page",
+        "Navbar",
+        "Hero",
+        "Grid",
+        "Card",
+        "Footer"
+      ]
+    }
+  ]
+}
