@@ -1,0 +1,10 @@
+[core]
+    remote = r2_evals
+    analytics = false
+['remote "r2_evals"']
+    url = s3://frameforge-evals-datasets/dvc
+    endpointurl = https://<ACCOUNT_ID>.r2.cloudflarestorage.com
+    region = auto
+    # Set AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY via environment or untracked .dvc/config.local:
+    #   dvc remote modify --local r2_evals access_key_id <YOUR_KEY>
+    #   dvc remote modify --local r2_evals secret_access_key <YOUR_SECRET>
