@@ -8,10 +8,15 @@ LABEL org.opencontainers.image.title="frameforge-build-sandbox" \
 
 WORKDIR /opt/template
 
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && \
+    rm -rf /var/lib/apt/lists/*
+
 # Install fixed template dependencies at image build time ONLY with scripts disabled.
 COPY templates/react-page/package.json templates/react-page/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm \
-    npm ci --ignore-scripts --no-audit --no-fund
+    npm ci --ignore-scripts --no-audit --no-fund && \
+    rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 
 COPY templates/react-page/tsconfig.json ./
 COPY templates/react-page/vite.config.ts ./

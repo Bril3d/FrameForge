@@ -10,7 +10,9 @@ ENV PNPM_HOME="/pnpm" \
     PATH="/pnpm:${PATH}" \
     NEXT_TELEMETRY_DISABLED=1
 
-RUN corepack enable && corepack prepare pnpm@12.25.1 --activate && \
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && \
+    rm -rf /var/lib/apt/lists/* && \
+    corepack enable && corepack prepare pnpm@12.25.1 --activate && \
     mkdir -p /pnpm /app && chown -R node:node /pnpm /app
 
 WORKDIR /app
@@ -64,6 +66,8 @@ COPY --link --from=builder --chown=1000:1000 /app/apps/web/next.config.ts ./apps
 COPY --link --from=builder --chown=1000:1000 /app/apps/web/public ./apps/web/public
 COPY --link --from=builder --chown=1000:1000 /app/apps/web/.next ./apps/web/.next
 COPY --link --from=builder --chown=1000:1000 /app/packages/api-client ./packages/api-client
+
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 USER node
 
