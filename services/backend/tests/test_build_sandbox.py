@@ -2,6 +2,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from pydantic import ValidationError
 
 from app.builds.docker_runner import (
     BuildPolicy,
@@ -68,11 +69,24 @@ def test_docker_command_enforces_hardened_isolation_flags(tmp_path: Path) -> Non
 
 
 def test_production_blocks_local_dev_stub() -> None:
-    prod_stub_settings = Settings(
+    with pytest.raises(ValidationError):
+        Settings(
+            environment="production",
+            build_runner_mode="local_dev_stub",
+            preview_origin="https://preview.frameforge-usercontent.example",
+            app_origins=["https://app.frameforge.example"],
+        )
+
+    prod_stub_settings = Settings.model_construct(
         environment="production",
         build_runner_mode="local_dev_stub",
         preview_origin="https://preview.frameforge-usercontent.example",
         app_origins=["https://app.frameforge.example"],
+        build_sandbox_image="frameforge-build-sandbox:1.0",
+        build_timeout_seconds=60,
+        build_cpus="1.0",
+        build_memory_limit="512m",
+        build_pids_limit=64,
     )
     with pytest.raises(SandboxBlockedError) as exc_info:
         get_build_runner(prod_stub_settings)

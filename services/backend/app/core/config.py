@@ -2,7 +2,7 @@ import json
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 _DISALLOWED_JWT_ALGORITHMS = {"none", "HS256", "HS384", "HS512"}
@@ -102,6 +102,10 @@ class Settings(BaseSettings):
         "http://localhost:3000",
     ]
     readiness_timeout_seconds: float = Field(default=2.0, gt=0.0, le=30.0)
+    rate_limit_enabled: bool = True
+    rate_limit_requests_per_minute: int = Field(default=120, ge=5, le=10000)
+    rate_limit_mutation_per_minute: int = Field(default=30, ge=1, le=2000)
+    trusted_proxy_headers: bool = False
 
     @field_validator("cors_origins", "app_origins", "auth_required_scopes", mode="before")
     @classmethod
@@ -130,6 +134,51 @@ class Settings(BaseSettings):
         if normalized not in allowed:
             raise ValueError(f"Unsupported log level: {value}")
         return normalized
+
+    @model_validator(mode="after")
+    def validate_production_security(self) -> "Settings":
+        """Fail fast if production runs with development secrets, stub sandboxes, or wildcards."""
+        for origin in (*self.cors_origins, *self.app_origins):
+            if origin == "*":
+                raise ValueError("Wildcard '*' origin is disallowed in CORS/APP_ORIGINS.")
+
+        if self.environment != "production":
+            return self
+
+        forbidden_fragments = (
+            "frameforge_dev_password",
+            "frameforge_minio_dev_password",
+            "change-me",
+            "local-preview-secret",
+        )
+        sensitive_fields = (
+            ("database_url", self.database_url),
+            ("s3_secret_access_key", self.s3_secret_access_key),
+            ("preview_signing_secret", self.preview_signing_secret),
+        )
+        for field_name, value in sensitive_fields:
+            lowered = value.lower()
+            if any(fragment in lowered for fragment in forbidden_fragments):
+                raise ValueError(
+                    f"{field_name} cannot retain development placeholder values in production."
+                )
+
+        if len(self.preview_signing_secret.strip()) < 32:
+            raise ValueError("preview_signing_secret must be at least 32 characters in production.")
+        if self.build_runner_mode != "docker_isolated":
+            raise ValueError("build_runner_mode must be 'docker_isolated' in production.")
+        if self.gemini_provider == "gemini" and not (self.gemini_api_key or "").strip():
+            raise ValueError(
+                "gemini_api_key is required when gemini_provider='gemini' in production."
+            )
+        if not self.preview_origin.startswith("https://"):
+            raise ValueError("preview_origin must use https:// in production.")
+        presign_target = self.s3_presign_endpoint_url or self.s3_endpoint_url
+        if not presign_target.startswith("https://"):
+            raise ValueError(
+                "External object-storage presign endpoint must use https:// in production."
+            )
+        return self
 
 
 @lru_cache(maxsize=1)

@@ -19,11 +19,15 @@ _SENSITIVE_KEY_PARTS = (
     "api_key",
     "access_key",
     "secret_key",
+    "signing_secret",
+    "better_auth",
+    "encryption_key",
     "database_url",
     "redis_url",
 )
 
 _BEARER_PATTERN = re.compile(r"(Bearer\s+)[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE)
+_GEMINI_KEY_PATTERN = re.compile(r"AIza[0-9A-Za-z\-_]{20,}")
 _URL_CREDENTIALS_PATTERN = re.compile(r"(://[^:/@\s]+:)([^/@\s]+)(@)")
 _AMZ_QUERY_PATTERN = re.compile(
     r"(X-Amz-(?:Signature|Credential|Security-Token)=)([^&\s]+)",
@@ -60,8 +64,9 @@ _STANDARD_RECORD_ATTRS = frozenset(
 
 
 def redact_text(value: str) -> str:
-    """Mask bearer tokens, embedded URL credentials, and S3 signature params in log strings."""
+    """Mask bearer tokens, API keys, URL credentials, and S3 signature params in log strings."""
     masked = _BEARER_PATTERN.sub(r"\1[REDACTED]", value)
+    masked = _GEMINI_KEY_PATTERN.sub("[REDACTED_API_KEY]", masked)
     masked = _URL_CREDENTIALS_PATTERN.sub(r"\1[REDACTED]\3", masked)
     return _AMZ_QUERY_PATTERN.sub(r"\1[REDACTED]", masked)
 
