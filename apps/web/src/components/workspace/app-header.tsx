@@ -77,6 +77,12 @@ export function AppHeader({
         <div className="flex shrink-0 items-center gap-3">
           {userEmail ? (
             <>
+              <Link
+                href="/evaluations"
+                className="rounded-md border border-border bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                Evaluations
+              </Link>
               <div className="hidden text-right sm:block">
                 <p className="text-xs font-medium text-foreground">
                   {userName || userEmail}
