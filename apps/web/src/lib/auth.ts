@@ -18,17 +18,23 @@ const authBaseUrl = process.env.BETTER_AUTH_URL ?? "http://127.0.0.1:3000";
 const jwtIssuer = process.env.AUTH_ISSUER ?? authBaseUrl;
 const jwtAudience = process.env.AUTH_AUDIENCE ?? "frameforge-api";
 
+function resolveTrustedOrigins(): string[] {
+  const configured = (process.env.APP_ORIGINS ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  const devDefaults =
+    process.env.NODE_ENV === "production"
+      ? []
+      : ["http://127.0.0.1:3000", "http://localhost:3000"];
+  return Array.from(new Set([authBaseUrl, ...configured, ...devDefaults]));
+}
+
 export const auth = betterAuth({
   appName: "FrameForge AI",
   baseURL: authBaseUrl,
   secret: process.env.BETTER_AUTH_SECRET,
-  trustedOrigins: Array.from(
-    new Set([
-      "http://127.0.0.1:3000",
-      "http://localhost:3000",
-      authBaseUrl,
-    ]),
-  ),
+  trustedOrigins: resolveTrustedOrigins(),
   database: new Pool({
     connectionString: resolvePostgresConnectionString(),
   }),
