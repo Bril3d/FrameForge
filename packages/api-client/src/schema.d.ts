@@ -588,6 +588,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/evaluations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List persisted evaluation runs owned by caller
+         * @description List owned evaluation runs across projects or scoped to a single owned project.
+         */
+        get: operations["list_evaluation_runs_api_v1_evaluations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evaluations/benchmarks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List recorded Phase 9 comparison benchmark summaries
+         * @description Return recorded baseline-vs-enhanced benchmark summaries and MLflow run identifiers.
+         */
+        get: operations["list_benchmark_summaries_api_v1_evaluations_benchmarks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -756,6 +796,16 @@ export interface components {
             updated_at: string;
         };
         /**
+         * BenchmarkSummaryResponse
+         * @description Recorded reproducible baseline-vs-enhanced benchmark summaries.
+         */
+        BenchmarkSummaryResponse: {
+            /** Benchmarks */
+            benchmarks: components["schemas"]["ComparisonBenchmarkResult"][];
+            /** Total */
+            total: number;
+        };
+        /**
          * BuildEnqueueResponse
          * @description Immediate response returned when queueing an isolated build job.
          */
@@ -842,6 +892,35 @@ export interface components {
             updated_at: string;
         };
         /**
+         * ComparisonBenchmarkResult
+         * @description Side-by-side baseline vs enhanced evaluation summary with leakage verification.
+         */
+        ComparisonBenchmarkResult: {
+            /** Dataset Name */
+            dataset_name: string;
+            /** Dataset Version */
+            dataset_version: string;
+            /**
+             * Split
+             * @enum {string}
+             */
+            split: "train" | "validation" | "test";
+            /** Leakage Check Passed */
+            leakage_check_passed: boolean;
+            baseline: components["schemas"]["PipelineRunSummary"];
+            enhanced: components["schemas"]["PipelineRunSummary"];
+            /** Deltas */
+            deltas: {
+                [key: string]: number;
+            };
+            /** Generated At */
+            generated_at: string;
+            /** Environment */
+            environment: {
+                [key: string]: string;
+            };
+        };
+        /**
          * DemoJobCreateRequest
          * @description Request payload to enqueue a Phase 4 harmless demo background job.
          */
@@ -883,6 +962,60 @@ export interface components {
             detail: string;
             /** Request Id */
             request_id?: string | null;
+        };
+        /**
+         * EvaluationRunListResponse
+         * @description Paginated list of evaluation runs owned by the authenticated user.
+         */
+        EvaluationRunListResponse: {
+            /** Items */
+            items: components["schemas"]["EvaluationRunResponse"][];
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+        };
+        /**
+         * EvaluationRunResponse
+         * @description Serialized EvaluationRun database record owned by the caller's project.
+         */
+        EvaluationRunResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Generation Id
+             * Format: uuid
+             */
+            generation_id: string;
+            /** Build Id */
+            build_id?: string | null;
+            /** Metrics */
+            metrics?: {
+                [key: string]: unknown;
+            };
+            /** Test Results */
+            test_results?: {
+                [key: string]: unknown;
+            };
+            /** Evaluator Version */
+            evaluator_version: string;
+            /** Dataset Version */
+            dataset_version?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /**
          * ExportResponse
@@ -1137,6 +1270,64 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * PipelineRunSummary
+         * @description Aggregated quantitative metrics for one evaluation pipeline run.
+         */
+        PipelineRunSummary: {
+            /** Pipeline Name */
+            pipeline_name: string;
+            /** Ocr Provider */
+            ocr_provider: string;
+            /** Detector Name */
+            detector_name: string;
+            /** Llm Provider */
+            llm_provider: string;
+            /** Model Version */
+            model_version: string;
+            /** Sample Count */
+            sample_count: number;
+            /** Design Spec Valid Rate */
+            design_spec_valid_rate: number;
+            /** Build Success Rate */
+            build_success_rate: number;
+            /** A11Y Pass Rate */
+            a11y_pass_rate: number;
+            /** Mean Cer */
+            mean_cer: number;
+            /** Mean Wer */
+            mean_wer: number;
+            /** Region Precision */
+            region_precision: number;
+            /** Region Recall */
+            region_recall: number;
+            /** Region F1 */
+            region_f1: number;
+            /** Mean Best Iou */
+            mean_best_iou: number;
+            /** Mean Ssim */
+            mean_ssim: number;
+            /** Visual Similarity Metric */
+            visual_similarity_metric: string;
+            /** Visual Similarity Source */
+            visual_similarity_source: string;
+            /** Mean Latency Ms */
+            mean_latency_ms: number;
+            /** P50 Latency Ms */
+            p50_latency_ms: number;
+            /** P95 Latency Ms */
+            p95_latency_ms: number;
+            /** Total Tokens */
+            total_tokens: number;
+            /** Estimated Cost Usd */
+            estimated_cost_usd: number;
+            /** Mlflow Run Id */
+            mlflow_run_id?: string | null;
+            /** Per Sample Results */
+            per_sample_results?: {
+                [key: string]: unknown;
+            }[];
         };
         /**
          * PreviewSessionResponse
@@ -3094,6 +3285,86 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_evaluation_runs_api_v1_evaluations_get: {
+        parameters: {
+            query?: {
+                project_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationRunListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_benchmark_summaries_api_v1_evaluations_benchmarks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkSummaryResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

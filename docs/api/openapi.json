@@ -2402,6 +2402,142 @@
           }
         }
       }
+    },
+    "/api/v1/evaluations": {
+      "get": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "List persisted evaluation runs owned by caller",
+        "description": "List owned evaluation runs across projects or scoped to a single owned project.",
+        "operationId": "list_evaluation_runs_api_v1_evaluations_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationRunListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/evaluations/benchmarks": {
+      "get": {
+        "tags": [
+          "evaluations"
+        ],
+        "summary": "List recorded Phase 9 comparison benchmark summaries",
+        "description": "Return recorded baseline-vs-enhanced benchmark summaries and MLflow run identifiers.",
+        "operationId": "list_benchmark_summaries_api_v1_evaluations_benchmarks_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchmarkSummaryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -2765,6 +2901,28 @@
         "title": "AssetResponse",
         "description": "Persisted asset metadata and optional short-lived normalized preview URL."
       },
+      "BenchmarkSummaryResponse": {
+        "properties": {
+          "benchmarks": {
+            "items": {
+              "$ref": "#/components/schemas/ComparisonBenchmarkResult"
+            },
+            "type": "array",
+            "title": "Benchmarks"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "benchmarks",
+          "total"
+        ],
+        "title": "BenchmarkSummaryResponse",
+        "description": "Recorded reproducible baseline-vs-enhanced benchmark summaries."
+      },
       "BuildEnqueueResponse": {
         "properties": {
           "build": {
@@ -2968,6 +3126,69 @@
         "title": "BuildResponse",
         "description": "Persisted isolated build execution metadata."
       },
+      "ComparisonBenchmarkResult": {
+        "properties": {
+          "dataset_name": {
+            "type": "string",
+            "title": "Dataset Name"
+          },
+          "dataset_version": {
+            "type": "string",
+            "title": "Dataset Version"
+          },
+          "split": {
+            "type": "string",
+            "enum": [
+              "train",
+              "validation",
+              "test"
+            ],
+            "title": "Split"
+          },
+          "leakage_check_passed": {
+            "type": "boolean",
+            "title": "Leakage Check Passed"
+          },
+          "baseline": {
+            "$ref": "#/components/schemas/PipelineRunSummary"
+          },
+          "enhanced": {
+            "$ref": "#/components/schemas/PipelineRunSummary"
+          },
+          "deltas": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Deltas"
+          },
+          "generated_at": {
+            "type": "string",
+            "title": "Generated At"
+          },
+          "environment": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Environment"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset_name",
+          "dataset_version",
+          "split",
+          "leakage_check_passed",
+          "baseline",
+          "enhanced",
+          "deltas",
+          "generated_at",
+          "environment"
+        ],
+        "title": "ComparisonBenchmarkResult",
+        "description": "Side-by-side baseline vs enhanced evaluation summary with leakage verification."
+      },
       "DemoJobCreateRequest": {
         "properties": {
           "asset_id": {
@@ -3060,6 +3281,109 @@
         ],
         "title": "ErrorResponse",
         "description": "Standardized error payload returned by the API."
+      },
+      "EvaluationRunListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationRunResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "EvaluationRunListResponse",
+        "description": "Paginated list of evaluation runs owned by the authenticated user."
+      },
+      "EvaluationRunResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "generation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Generation Id"
+          },
+          "build_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build Id"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metrics"
+          },
+          "test_results": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Test Results"
+          },
+          "evaluator_version": {
+            "type": "string",
+            "title": "Evaluator Version"
+          },
+          "dataset_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Version"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "generation_id",
+          "evaluator_version",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "EvaluationRunResponse",
+        "description": "Serialized EvaluationRun database record owned by the caller's project."
       },
       "ExportResponse": {
         "properties": {
@@ -3626,6 +3950,149 @@
         ],
         "title": "JobResponse",
         "description": "Serialized durable background job representation."
+      },
+      "PipelineRunSummary": {
+        "properties": {
+          "pipeline_name": {
+            "type": "string",
+            "title": "Pipeline Name"
+          },
+          "ocr_provider": {
+            "type": "string",
+            "title": "Ocr Provider"
+          },
+          "detector_name": {
+            "type": "string",
+            "title": "Detector Name"
+          },
+          "llm_provider": {
+            "type": "string",
+            "title": "Llm Provider"
+          },
+          "model_version": {
+            "type": "string",
+            "title": "Model Version"
+          },
+          "sample_count": {
+            "type": "integer",
+            "title": "Sample Count"
+          },
+          "design_spec_valid_rate": {
+            "type": "number",
+            "title": "Design Spec Valid Rate"
+          },
+          "build_success_rate": {
+            "type": "number",
+            "title": "Build Success Rate"
+          },
+          "a11y_pass_rate": {
+            "type": "number",
+            "title": "A11Y Pass Rate"
+          },
+          "mean_cer": {
+            "type": "number",
+            "title": "Mean Cer"
+          },
+          "mean_wer": {
+            "type": "number",
+            "title": "Mean Wer"
+          },
+          "region_precision": {
+            "type": "number",
+            "title": "Region Precision"
+          },
+          "region_recall": {
+            "type": "number",
+            "title": "Region Recall"
+          },
+          "region_f1": {
+            "type": "number",
+            "title": "Region F1"
+          },
+          "mean_best_iou": {
+            "type": "number",
+            "title": "Mean Best Iou"
+          },
+          "mean_ssim": {
+            "type": "number",
+            "title": "Mean Ssim"
+          },
+          "visual_similarity_metric": {
+            "type": "string",
+            "title": "Visual Similarity Metric"
+          },
+          "visual_similarity_source": {
+            "type": "string",
+            "title": "Visual Similarity Source"
+          },
+          "mean_latency_ms": {
+            "type": "number",
+            "title": "Mean Latency Ms"
+          },
+          "p50_latency_ms": {
+            "type": "number",
+            "title": "P50 Latency Ms"
+          },
+          "p95_latency_ms": {
+            "type": "number",
+            "title": "P95 Latency Ms"
+          },
+          "total_tokens": {
+            "type": "integer",
+            "title": "Total Tokens"
+          },
+          "estimated_cost_usd": {
+            "type": "number",
+            "title": "Estimated Cost Usd"
+          },
+          "mlflow_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mlflow Run Id"
+          },
+          "per_sample_results": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Per Sample Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pipeline_name",
+          "ocr_provider",
+          "detector_name",
+          "llm_provider",
+          "model_version",
+          "sample_count",
+          "design_spec_valid_rate",
+          "build_success_rate",
+          "a11y_pass_rate",
+          "mean_cer",
+          "mean_wer",
+          "region_precision",
+          "region_recall",
+          "region_f1",
+          "mean_best_iou",
+          "mean_ssim",
+          "visual_similarity_metric",
+          "visual_similarity_source",
+          "mean_latency_ms",
+          "p50_latency_ms",
+          "p95_latency_ms",
+          "total_tokens",
+          "estimated_cost_usd"
+        ],
+        "title": "PipelineRunSummary",
+        "description": "Aggregated quantitative metrics for one evaluation pipeline run."
       },
       "PreviewSessionResponse": {
         "properties": {
