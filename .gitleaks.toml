@@ -1,0 +1,21 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore intentional non-production test/dev placeholder literals and fixture UUIDs"
+paths = [
+  '''^\.env\.example$''',
+  '''^\.env\.prod\.example$''',
+  '''^services/backend/tests/''',
+  '''^evals/''',
+]
+regexes = [
+  '''frameforge_dev_password''',
+  '''frameforge_minio_dev_password''',
+  '''frameforge-local-dev-secret-change-me-min-32-chars''',
+  '''frameforge-local-preview-secret-change-me-min-32-chars''',
+  '''frameforge-dev-preview-signing-secret-change-me''',
+  '''ci-local-build-secret-minimum-32-characters-long''',
+  '''AIzaSyExampleKeyPlaceholder1234567890''',
+]
+

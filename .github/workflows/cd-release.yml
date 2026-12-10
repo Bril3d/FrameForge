@@ -6,6 +6,10 @@ on:
       - "v*"
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   packages: write
@@ -23,6 +27,9 @@ jobs:
             target: runtime
           - service: web
             dockerfile: infra/docker/web.Dockerfile
+            target: runtime
+          - service: build-sandbox
+            dockerfile: infra/docker/build-sandbox.Dockerfile
             target: runtime
 
     steps:
@@ -55,6 +62,8 @@ jobs:
           file: ${{ matrix.dockerfile }}
           target: ${{ matrix.target }}
           push: true
+          provenance: true
+          sbom: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.service }}
