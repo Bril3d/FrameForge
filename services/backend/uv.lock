@@ -1803,7 +1803,6 @@ dependencies = [
     { name = "arq" },
     { name = "asyncpg" },
     { name = "boto3" },
-    { name = "dvc", extra = ["s3"] },
     { name = "fastapi", extra = ["standard-no-fastapi-cloud-cli"] },
     { name = "google-genai" },
     { name = "httpx" },
@@ -1824,6 +1823,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "dvc", extra = ["s3"] },
     { name = "httpx" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -1836,7 +1836,6 @@ requires-dist = [
     { name = "arq", specifier = ">=0.28.0" },
     { name = "asyncpg", specifier = ">=0.32.0" },
     { name = "boto3", specifier = ">=1.35.0" },
-    { name = "dvc", extras = ["s3"], specifier = ">=3.50.0" },
     { name = "fastapi", extras = ["standard-no-fastapi-cloud-cli"], specifier = ">=0.165.0" },
     { name = "google-genai", specifier = ">=1.0.0" },
     { name = "httpx", specifier = ">=0.29.0" },
@@ -1857,6 +1856,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "dvc", extras = ["s3"], specifier = ">=3.50.0" },
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "pytest", specifier = ">=9.0.0" },
     { name = "pytest-asyncio", specifier = ">=0.25.0" },
