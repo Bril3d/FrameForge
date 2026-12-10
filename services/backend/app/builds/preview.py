@@ -58,15 +58,21 @@ def _sign(secret: str, message: bytes) -> str:
     return hmac.new(secret.encode("utf-8"), message, hashlib.sha256).hexdigest()
 
 
-def build_preview_csp(app_origins: list[str]) -> str:
+def build_preview_csp(
+    app_origins: list[str],
+    preview_origin: str | None = None,
+) -> str:
     """Construct strict Content-Security-Policy blocking outbound network & plugins."""
     normalized = " ".join(_normalize_origin(origin) for origin in app_origins) or "'none'"
+    self_sources = "'self'"
+    if preview_origin:
+        self_sources = f"'self' {_normalize_origin(preview_origin)}"
     return (
         "default-src 'none'; "
-        "script-src 'self'; "
-        "style-src 'self'; "
-        "img-src 'self'; "
-        "font-src 'self'; "
+        f"script-src {self_sources}; "
+        f"style-src {self_sources}; "
+        f"img-src {self_sources} data:; "
+        f"font-src {self_sources}; "
         "connect-src 'none'; "
         "form-action 'none'; "
         "frame-src 'none'; "
@@ -103,7 +109,10 @@ def create_signed_preview_url(
         preview_url=preview_url,
         expires_epoch=expires_epoch,
         signature=signature,
-        csp_policy=build_preview_csp(settings.app_origins),
+        csp_policy=build_preview_csp(
+            settings.app_origins,
+            preview_origin=preview_origin,
+        ),
         sandbox_attributes=("allow-scripts",),
     )
 

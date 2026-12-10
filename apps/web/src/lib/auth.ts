@@ -47,13 +47,13 @@ export const auth = betterAuth({
     },
   },
   advanced: {
-    useSecureCookies: process.env.NODE_ENV === "production",
+    useSecureCookies: authBaseUrl.startsWith("https://"),
     crossSubDomainCookies: {
       enabled: false,
     },
     defaultCookieAttributes: {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: authBaseUrl.startsWith("https://"),
       sameSite: "lax",
       path: "/",
     },

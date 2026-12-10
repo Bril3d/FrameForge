@@ -61,7 +61,10 @@ def create_preview_app(
         openapi_url=None,
         redirect_slashes=False,
     )
-    csp_header = build_preview_csp(resolved_settings.app_origins)
+    csp_header = build_preview_csp(
+        resolved_settings.app_origins,
+        preview_origin=resolved_settings.preview_origin,
+    )
 
     def _security_headers() -> dict[str, str]:
         return {
@@ -71,6 +74,7 @@ def create_preview_app(
             "Cache-Control": "no-store",
             "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
             "Cross-Origin-Resource-Policy": "cross-origin",
+            "Access-Control-Allow-Origin": "*",
         }
 
     @preview_app.get("/healthz")
